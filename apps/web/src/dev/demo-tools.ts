@@ -119,6 +119,22 @@ export function installDemoTools(editor: EditorCore) {
 			editor.timeline.updateElements({ updates });
 			return updates.length;
 		},
+		/** Cambia parámetros de los elementos superpuestos (texto o efecto) con ese nombre. Devuelve cuántos cambió. */
+		elementParams(name: string, patch: Record<string, string | number | boolean>) {
+			const updates = editor.scenes
+				.getActiveScene()
+				.tracks.overlay.flatMap((track) =>
+					track.elements
+						.filter((element) => element.name === name)
+						.map((element) => ({
+							trackId: track.id,
+							elementId: element.id,
+							patch: { params: patch } as Partial<TimelineElement>,
+						})),
+				);
+			editor.timeline.updateElements({ updates });
+			return updates.length;
+		},
 		/** Deshace los últimos `steps` comandos del historial. */
 		undo(steps = 1) {
 			for (let i = 0; i < steps; i++) editor.command.undo();

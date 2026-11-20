@@ -85,7 +85,79 @@ export const vhsEffectDefinition: EffectDefinition = {
 	},
 };
 
+function hexToRgb01(hex: string): [number, number, number] {
+	const clean = hex.replace("#", "").slice(0, 6).padEnd(6, "0");
+	const value = Number.parseInt(clean, 16);
+	return [((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
+}
+
+export const chromaKeyEffectDefinition: EffectDefinition = {
+	type: "chroma-key",
+	name: "Croma",
+	keywords: ["chroma", "key", "green screen", "pantalla verde", "croma"],
+	params: [
+		{ key: "keyColor", label: "Color a quitar", type: "color", default: "#00FF00" } as ParamDefinition,
+		numberParam("tolerance", "Tolerancia", 35, 0, 100),
+		numberParam("softness", "Suavidad del borde", 15, 0, 100),
+	],
+	renderer: {
+		passes: [
+			{
+				shader: "chroma-key",
+				uniforms: ({ effectParams }) => {
+					const raw = (effectParams as Record<string, unknown>).keyColor;
+					const [r, g, b] = hexToRgb01(typeof raw === "string" ? raw : "#00FF00");
+					return {
+						u_key_r: r,
+						u_key_g: g,
+						u_key_b: b,
+						u_tolerance: (read(effectParams, "tolerance") / 100) * 0.5,
+						u_softness: (read(effectParams, "softness") / 100) * 0.3,
+					};
+				},
+			},
+		],
+	},
+};
+
+export const mirrorEffectDefinition: EffectDefinition = {
+	type: "mirror",
+	name: "Espejo",
+	keywords: ["mirror", "espejo", "simetria", "flip"],
+	params: [numberParam("mode", "Modo (0 horizontal, 1 vertical, 2 ambos)", 0, 0, 2)],
+	renderer: {
+		passes: [
+			{
+				shader: "mirror",
+				uniforms: ({ effectParams }) => ({
+					u_mode: Math.round(read(effectParams, "mode")),
+				}),
+			},
+		],
+	},
+};
+
+export const invertEffectDefinition: EffectDefinition = {
+	type: "invert",
+	name: "Invertir colores",
+	keywords: ["invert", "negativo", "invertir"],
+	params: [numberParam("amount", "Cantidad", 100, 0, 100)],
+	renderer: {
+		passes: [
+			{
+				shader: "invert",
+				uniforms: ({ effectParams }) => ({
+					u_amount: read(effectParams, "amount") / 100,
+				}),
+			},
+		],
+	},
+};
+
 export const stylizeEffectDefinitions: EffectDefinition[] = [
+	chromaKeyEffectDefinition,
+	mirrorEffectDefinition,
+	invertEffectDefinition,
 	glowEffectDefinition,
 	pixelateEffectDefinition,
 	vhsEffectDefinition,

@@ -19,6 +19,12 @@ const PIXELATE_SHADER_ID: &str = "pixelate";
 const PIXELATE_SHADER_SOURCE: &str = include_str!("shaders/pixelate.wgsl");
 const VHS_SHADER_ID: &str = "vhs";
 const VHS_SHADER_SOURCE: &str = include_str!("shaders/vhs.wgsl");
+const CHROMA_KEY_SHADER_ID: &str = "chroma-key";
+const CHROMA_KEY_SHADER_SOURCE: &str = include_str!("shaders/chroma_key.wgsl");
+const MIRROR_SHADER_ID: &str = "mirror";
+const MIRROR_SHADER_SOURCE: &str = include_str!("shaders/mirror.wgsl");
+const INVERT_SHADER_ID: &str = "invert";
+const INVERT_SHADER_SOURCE: &str = include_str!("shaders/invert.wgsl");
 
 fn create_effect_pipeline(
     context: &GpuContext,
@@ -219,6 +225,21 @@ impl EffectPipeline {
                 "effects-vhs-shader",
                 VHS_SHADER_SOURCE,
             ),
+            (
+                CHROMA_KEY_SHADER_ID,
+                "effects-chroma-key-shader",
+                CHROMA_KEY_SHADER_SOURCE,
+            ),
+            (
+                MIRROR_SHADER_ID,
+                "effects-mirror-shader",
+                MIRROR_SHADER_SOURCE,
+            ),
+            (
+                INVERT_SHADER_ID,
+                "effects-invert-shader",
+                INVERT_SHADER_SOURCE,
+            ),
         ] {
             pipelines.insert(
                 id.to_string(),
@@ -386,6 +407,26 @@ fn pack_effect_uniforms(
                 "u_saturation",
                 "u_temperature",
             ],
+        ),
+        CHROMA_KEY_SHADER_ID => (
+            [read_number_uniform(pass, "u_softness")?, 0.0],
+            [
+                read_number_uniform(pass, "u_key_r")?,
+                read_number_uniform(pass, "u_key_g")?,
+                read_number_uniform(pass, "u_key_b")?,
+                read_number_uniform(pass, "u_tolerance")?,
+            ],
+            &["u_softness", "u_key_r", "u_key_g", "u_key_b", "u_tolerance"],
+        ),
+        MIRROR_SHADER_ID => (
+            [0.0, 0.0],
+            [read_number_uniform(pass, "u_mode")?, 0.0, 0.0, 0.0],
+            &["u_mode"],
+        ),
+        INVERT_SHADER_ID => (
+            [0.0, 0.0],
+            [read_number_uniform(pass, "u_amount")?, 0.0, 0.0, 0.0],
+            &["u_amount"],
         ),
         GLOW_SHADER_ID => (
             [0.0, 0.0],
