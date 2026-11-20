@@ -138,6 +138,36 @@ export function MediaView() {
 		});
 	};
 
+	const handleRemoveBackground = async ({ item }: { item: MediaAsset }) => {
+		if (item.type !== "image") return;
+		if (!activeProject) {
+			toast.error("No active project");
+			return;
+		}
+
+		const toastId = toast.loading(`Quitando el fondo de ${item.name}...`);
+		try {
+			const { removeImageBackground } = await import(
+				"@/services/background-removal/service"
+			);
+			const file = await removeImageBackground({
+				asset: item,
+				onProgress: ({ progress }) =>
+					toast.loading(`Descargando el modelo de IA... ${progress}%`, {
+						id: toastId,
+					}),
+			});
+			toast.loading("Agregando el recorte...", { id: toastId });
+			await processFiles({ files: [file] });
+			toast.dismiss(toastId);
+		} catch (error) {
+			toast.error("No se pudo quitar el fondo", {
+				id: toastId,
+				description: error instanceof Error ? error.message : undefined,
+			});
+		}
+	};
+
 	const handleSort = ({ key }: { key: MediaSortKey }) => {
 		if (mediaSortBy === key) {
 			setMediaSort({
@@ -229,6 +259,7 @@ export function MediaView() {
 							items={filteredMediaItems}
 							mode={mediaViewMode}
 							onRemove={handleRemove}
+							onRemoveBackground={handleRemoveBackground}
 						/>
 					</SelectableSurface>
 				)}
@@ -306,6 +337,7 @@ function MediaItemWithContextMenu({
 	item,
 	children,
 	onRemove,
+	onRemoveBackground,
 }: {
 	item: MediaAsset;
 	children: React.ReactNode;
@@ -316,6 +348,7 @@ function MediaItemWithContextMenu({
 		event: React.MouseEvent;
 		ids: string[];
 	}) => void;
+	onRemoveBackground: ({ item }: { item: MediaAsset }) => void;
 }) {
 	const { isSelected, selectedIds } = useSelection();
 	const idsToDelete = isSelected(item.id) ? selectedIds : [item.id];
@@ -326,6 +359,11 @@ function MediaItemWithContextMenu({
 		<ContextMenu>
 			<ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
 			<ContextMenuContent>
+				{item.type === "image" ? (
+					<ContextMenuItem onClick={() => onRemoveBackground({ item })}>
+						Quitar fondo
+					</ContextMenuItem>
+				) : null}
 				<ContextMenuItem>Export clips</ContextMenuItem>
 				<ContextMenuItem
 					variant="destructive"
@@ -344,6 +382,7 @@ function MediaItemList({
 	items,
 	mode,
 	onRemove,
+	onRemoveBackground,
 }: {
 	items: MediaAsset[];
 	mode: MediaViewMode;
@@ -354,6 +393,7 @@ function MediaItemList({
 		event: React.MouseEvent;
 		ids: string[];
 	}) => void;
+	onRemoveBackground: ({ item }: { item: MediaAsset }) => void;
 }) {
 	const isGrid = mode === "grid";
 
@@ -365,7 +405,12 @@ function MediaItemList({
 			}
 		>
 			{items.map((item) => (
-				<MediaItemWithContextMenu item={item} onRemove={onRemove} key={item.id}>
+				<MediaItemWithContextMenu
+					item={item}
+					onRemove={onRemove}
+					onRemoveBackground={onRemoveBackground}
+					key={item.id}
+				>
 					<SelectableItem className={cn(!isGrid && "w-full")} id={item.id}>
 						<MediaAssetDraggable
 							item={item}
