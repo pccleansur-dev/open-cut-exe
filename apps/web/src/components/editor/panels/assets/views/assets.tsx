@@ -168,6 +168,40 @@ export function MediaView() {
 		}
 	};
 
+	const handleBlurFaces = async ({ item }: { item: MediaAsset }) => {
+		if (item.type !== "image") return;
+		if (!activeProject) {
+			toast.error("No active project");
+			return;
+		}
+
+		const toastId = toast.loading(`Detectando caras en ${item.name}...`);
+		try {
+			const { blurFacesInImage } = await import(
+				"@/services/face-blur/service"
+			);
+			const { file, count } = await blurFacesInImage({
+				asset: item,
+				onProgress: ({ progress }) =>
+					toast.loading(`Descargando el modelo de IA... ${progress}%`, {
+						id: toastId,
+					}),
+			});
+			if (!file || count === 0) {
+				toast.info("No se detectaron caras en la imagen", { id: toastId });
+				return;
+			}
+			toast.loading("Agregando la imagen...", { id: toastId });
+			await processFiles({ files: [file] });
+			toast.dismiss(toastId);
+		} catch (error) {
+			toast.error("No se pudieron detectar las caras", {
+				id: toastId,
+				description: error instanceof Error ? error.message : undefined,
+			});
+		}
+	};
+
 	const handleSort = ({ key }: { key: MediaSortKey }) => {
 		if (mediaSortBy === key) {
 			setMediaSort({
@@ -260,6 +294,7 @@ export function MediaView() {
 							mode={mediaViewMode}
 							onRemove={handleRemove}
 							onRemoveBackground={handleRemoveBackground}
+							onBlurFaces={handleBlurFaces}
 						/>
 					</SelectableSurface>
 				)}
@@ -338,6 +373,7 @@ function MediaItemWithContextMenu({
 	children,
 	onRemove,
 	onRemoveBackground,
+	onBlurFaces,
 }: {
 	item: MediaAsset;
 	children: React.ReactNode;
@@ -349,6 +385,7 @@ function MediaItemWithContextMenu({
 		ids: string[];
 	}) => void;
 	onRemoveBackground: ({ item }: { item: MediaAsset }) => void;
+	onBlurFaces: ({ item }: { item: MediaAsset }) => void;
 }) {
 	const { isSelected, selectedIds } = useSelection();
 	const idsToDelete = isSelected(item.id) ? selectedIds : [item.id];
@@ -360,9 +397,14 @@ function MediaItemWithContextMenu({
 			<ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
 			<ContextMenuContent>
 				{item.type === "image" ? (
-					<ContextMenuItem onClick={() => onRemoveBackground({ item })}>
-						Quitar fondo
-					</ContextMenuItem>
+					<>
+						<ContextMenuItem onClick={() => onRemoveBackground({ item })}>
+							Quitar fondo
+						</ContextMenuItem>
+						<ContextMenuItem onClick={() => onBlurFaces({ item })}>
+							Desenfocar caras
+						</ContextMenuItem>
+					</>
 				) : null}
 				<ContextMenuItem>Export clips</ContextMenuItem>
 				<ContextMenuItem
@@ -383,6 +425,7 @@ function MediaItemList({
 	mode,
 	onRemove,
 	onRemoveBackground,
+	onBlurFaces,
 }: {
 	items: MediaAsset[];
 	mode: MediaViewMode;
@@ -394,6 +437,7 @@ function MediaItemList({
 		ids: string[];
 	}) => void;
 	onRemoveBackground: ({ item }: { item: MediaAsset }) => void;
+	onBlurFaces: ({ item }: { item: MediaAsset }) => void;
 }) {
 	const isGrid = mode === "grid";
 
@@ -409,6 +453,7 @@ function MediaItemList({
 					item={item}
 					onRemove={onRemove}
 					onRemoveBackground={onRemoveBackground}
+					onBlurFaces={onBlurFaces}
 					key={item.id}
 				>
 					<SelectableItem className={cn(!isGrid && "w-full")} id={item.id}>
