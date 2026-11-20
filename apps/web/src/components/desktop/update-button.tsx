@@ -28,17 +28,135 @@ declare global {
 	}
 }
 
+const UPDATE_ENDPOINT = "/api/desktop/update";
+
+type LauncherState = {
+	launcher?: boolean;
+	current?: string;
+	status?: string;
+	version?: string;
+	percent?: number;
+	message?: string;
+};
+
+function toUiState(state: LauncherState): DesktopUpdateState {
+	switch (state.status) {
+		case "checking":
+		case "none":
+		case "available":
+		case "ready":
+			return { status: state.status, version: state.version, message: state.message };
+		case "downloading":
+			return { status: "downloading", version: state.version, percent: state.percent ?? 0 };
+		case "error":
+			return { status: "error", message: state.message };
+		default:
+			return { status: "idle" };
+	}
+}
+
+async function launcherRequest(method: "GET" | "POST", action?: string): Promise<LauncherState> {
+	const response = await fetch(UPDATE_ENDPOINT, {
+		method,
+		cache: "no-store",
+		...(action && {
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ action }),
+		}),
+	});
+	if (!response.ok) throw new Error(String(response.status));
+	return response.json();
+}
+
+/** Si la web corre con el lanzador de Windows, devuelve un puente que usa las rutas locales. */
+async function detectLauncherApi(): Promise<OpencutDesktopApi | null> {
+	try {
+		const state = await launcherRequest("GET");
+		if (!state.launcher) return null;
+	} catch {
+		return null;
+	}
+
+	const listeners = new Set<(state: DesktopUpdateState) => void>();
+	let timer: number | undefined;
+
+	const emit = (state: LauncherState) => {
+		const ui = toUiState(state);
+		for (const listener of listeners) listener(ui);
+		const busy = state.status === "checking" || state.status === "downloading";
+		if (busy && timer === undefined) {
+			timer = window.setInterval(async () => {
+				try {
+					emit(await launcherRequest("GET"));
+				} catch {
+					// El servidor puede estar reiniciándose.
+				}
+			}, 800);
+		} else if (!busy && timer !== undefined) {
+			window.clearInterval(timer);
+			timer = undefined;
+		}
+	};
+
+	return {
+		getVersion: async () => (await launcherRequest("GET")).current ?? "",
+		checkForUpdates: async () => {
+			emit({ status: "checking" });
+			emit(await launcherRequest("POST", "check"));
+		},
+		downloadUpdate: async () => {
+			emit(await launcherRequest("POST", "download"));
+		},
+		installUpdate: () => {
+			void launcherRequest("POST", "restart").catch(() => {});
+			// El servidor se reinicia con la versión nueva: cuando vuelve a responder, se recarga la página.
+			const started = Date.now();
+			const wait = window.setInterval(async () => {
+				if (Date.now() - started < 3000) return;
+				try {
+					const health = await fetch("/api/health", { cache: "no-store" });
+					if (health.ok) {
+						window.clearInterval(wait);
+						window.location.reload();
+					}
+				} catch {
+					// Aún reiniciando.
+				}
+			}, 800);
+		},
+		onUpdateState: (callback) => {
+			listeners.add(callback);
+			void launcherRequest("GET").then(emit).catch(() => {});
+			return () => {
+				listeners.delete(callback);
+			};
+		},
+	};
+}
+
 export function UpdateButton() {
 	const [api, setApi] = useState<OpencutDesktopApi | null>(null);
 	const [version, setVersion] = useState("");
 	const [state, setState] = useState<DesktopUpdateState>({ status: "idle" });
 
 	useEffect(() => {
-		const desktop = window.opencutDesktop;
-		if (!desktop) return;
-		setApi(desktop);
-		void desktop.getVersion().then(setVersion);
-		return desktop.onUpdateState(setState);
+		let cancelled = false;
+		let cleanup: (() => void) | undefined;
+		const connect = async () => {
+			// App con Electron (window.opencutDesktop) o instalación con lanzador (rutas locales).
+			const desktop = window.opencutDesktop ?? (await detectLauncherApi());
+			if (!desktop || cancelled) return;
+			setApi(desktop);
+			void desktop.getVersion().then(setVersion);
+			cleanup = desktop.onUpdateState(setState);
+			// Con el lanzador se busca una versión nueva al abrir, para avisar sin que el usuario pulse nada.
+			if (!window.opencutDesktop) void desktop.checkForUpdates();
+		};
+		void connect();
+		return () => {
+			cancelled = true;
+			cleanup?.();
+		};
 	}, []);
 
 	if (!api) return null;

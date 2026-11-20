@@ -2,7 +2,7 @@
 // Se ejecuta con el Node instalado (firmado por Node.js), así que Windows no lo bloquea como haría
 // con un .exe propio sin firmar.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, openSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
 	HOST,
@@ -50,11 +50,31 @@ function startServer() {
 	});
 }
 
+let server = null;
+let stopping = false;
+const restartFlag = join(root, "restart.flag");
+
+function launchServer() {
+	const child = startServer();
+	if (!child) return null;
+	child.on("exit", () => {
+		if (stopping || child !== server) return;
+		// Tras una actualización el servidor se cierra a propósito (deja una marca): se vuelve a
+		// arrancar y ya usa la versión nueva.
+		if (existsSync(restartFlag)) {
+			rmSync(restartFlag, { force: true });
+			server = launchServer();
+		}
+	});
+	return child;
+}
+
 async function main() {
-	let server = null;
+	let startedHere = false;
 	if (!(await isHealthy())) {
-		server = startServer();
+		server = launchServer();
 		if (!server) return;
+		startedHere = true;
 		if (!(await waitHealthy())) {
 			server.kill();
 			showMessage(`OpenCut no arrancó. Revisa el registro: ${join(paths.logs, "server.log")}`);
@@ -85,7 +105,8 @@ async function main() {
 	await new Promise((resolve) => window.on("exit", resolve));
 
 	// Solo se apaga el servidor si lo encendió este lanzador.
-	if (server) server.kill();
+	stopping = true;
+	if (startedHere && server) server.kill();
 }
 
 main().catch((error) => {
