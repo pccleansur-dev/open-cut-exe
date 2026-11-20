@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useEditor } from "@/editor/use-editor";
 import { installDemoTools } from "@/dev/demo-tools";
+import { useAutoBackup } from "@/services/storage/use-auto-backup";
 import { Separator } from "@/components/ui/separator";
 import { type Tab, useAssetsPanelStore } from "@/components/editor/panels/assets/assets-panel-store";
 import { TabBar } from "./tabbar";
@@ -19,6 +20,7 @@ import { AdjustmentView } from "@/adjustments/components/assets-view";
 export function AssetsPanel() {
 	const { activeTab } = useAssetsPanelStore();
 	const editor = useEditor();
+	useAutoBackup();
 
 	// SOLO DESARROLLO: herramientas para montar proyectos de demostración (ver src/dev).
 	useEffect(() => {

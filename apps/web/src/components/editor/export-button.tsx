@@ -47,6 +47,7 @@ import {
 import { frameRateToFloat } from "@/fps/utils";
 import { toast } from "sonner";
 import { exportProjectBackup } from "@/services/storage/project-backup";
+import { AutoBackupSection } from "@/services/storage/components/auto-backup-section";
 import { TICKS_PER_SECOND } from "@/wasm";
 
 const PLATFORM_ORDER: { id: ExportPlatform; label: string }[] = [
@@ -341,6 +342,8 @@ function ExportPopover({
 										</SectionContent>
 									</Section>
 								</div>
+
+								<AutoBackupSection />
 
 								<div className="px-3">
 									<Button

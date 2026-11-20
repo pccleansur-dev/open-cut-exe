@@ -8,6 +8,7 @@ import type { TimelineElement } from "@/timeline";
 import { applyQuickEffect } from "@/effects/quick-effects";
 import { getExportProfile, resolveProfileVideo } from "@/export/profiles";
 import { storageService } from "@/services/storage/service";
+import { runAutoBackup } from "@/services/storage/auto-backup";
 import {
 	exportProjectBackup,
 	importProjectBackup,
@@ -134,6 +135,24 @@ export function installDemoTools(editor: EditorCore) {
 				);
 			editor.timeline.updateElements({ updates });
 			return updates.length;
+		},
+		/** Prueba del respaldo automático usando una carpeta interna del navegador (OPFS) como destino. */
+		async autoBackupTest() {
+			const root = await navigator.storage.getDirectory();
+			const folder = await root.getDirectoryHandle("test-auto-backup", { create: true });
+			try {
+				const first = await runAutoBackup({ editor, force: true, folder });
+				const second = await runAutoBackup({ editor, folder }); // sin cambios: debe omitirse
+				const files: Array<{ name: string; bytes: number }> = [];
+				for await (const [name, handle] of (folder as unknown as {
+					entries(): AsyncIterable<[string, FileSystemFileHandle]>;
+				}).entries()) {
+					files.push({ name, bytes: (await handle.getFile()).size });
+				}
+				return { first, second, files };
+			} finally {
+				await root.removeEntry("test-auto-backup", { recursive: true });
+			}
 		},
 		/** Deshace los últimos `steps` comandos del historial. */
 		undo(steps = 1) {
