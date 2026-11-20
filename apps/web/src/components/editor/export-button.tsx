@@ -34,6 +34,30 @@ import {
 } from "@/components/section";
 import { useEditor } from "@/editor/use-editor";
 import { DEFAULT_EXPORT_OPTIONS } from "@/export/defaults";
+import {
+	EXPORT_PROFILES,
+	checkProfile,
+	estimateFileSizeMB,
+	getExportProfile,
+	type ExportPlatform,
+	type SpecOrigin,
+} from "@/export/profiles";
+import { frameRateToFloat } from "@/fps/utils";
+import { TICKS_PER_SECOND } from "@/wasm";
+
+const PLATFORM_ORDER: { id: ExportPlatform; label: string }[] = [
+	{ id: "tiktok", label: "TikTok" },
+	{ id: "instagram", label: "Instagram" },
+	{ id: "facebook", label: "Facebook" },
+	{ id: "youtube", label: "YouTube" },
+];
+
+const ORIGIN_LABEL: Record<SpecOrigin, string> = {
+	official: "oficial",
+	"official-summary": "oficial (resumen)",
+	convention: "convención",
+	recommendation: "recomendado",
+};
 
 function isExportFormat(value: string): value is ExportFormat {
 	return EXPORT_FORMAT_VALUES.some((formatValue) => formatValue === value);
@@ -110,18 +134,35 @@ function ExportPopover({
 	const [shouldIncludeAudio, setShouldIncludeAudio] = useState<boolean>(
 		DEFAULT_EXPORT_OPTIONS.includeAudio ?? true,
 	);
+	const [profileId, setProfileId] = useState<string>("custom");
+	const profile = getExportProfile(profileId);
+	const totalDuration = useEditor((e) => e.timeline.getTotalDuration());
+	const durationSeconds = totalDuration / TICKS_PER_SECOND;
 
 	const handleExport = async () => {
 		if (!activeProject) return;
 
-		const result = await editor.project.export({
-			options: {
-				format,
-				quality,
-				fps: activeProject.settings.fps,
-				includeAudio: shouldIncludeAudio,
-			},
-		});
+		// Con un perfil, la plataforma manda: formato, fps, bitrates y GOP salen de sus requisitos.
+		const options = profile
+			? {
+					format: "mp4" as const,
+					quality: "high" as const,
+					fps: { numerator: Math.round(profile.fps), denominator: 1 },
+					includeAudio: shouldIncludeAudio,
+					videoBitrate: profile.videoBitrateMbps * 1_000_000,
+					audioBitrate: profile.audioBitrateKbps * 1000,
+					audioSampleRate: profile.audioSampleRate,
+					keyFrameInterval: profile.keyFrameIntervalSeconds,
+				}
+			: {
+					format,
+					quality,
+					fps: activeProject.settings.fps,
+					includeAudio: shouldIncludeAudio,
+				};
+		const exportFormat = options.format;
+
+		const result = await editor.project.export({ options });
 
 		if (result.cancelled) {
 			editor.project.clearExportState();
@@ -131,8 +172,8 @@ function ExportPopover({
 		if (result.success && result.buffer) {
 			downloadBuffer({
 				buffer: result.buffer,
-				filename: `${activeProject.metadata.name}${getExportFileExtension({ format })}`,
-				mimeType: getExportMimeType({ format }),
+				filename: `${activeProject.metadata.name}${profile ? ` - ${profile.platformLabel}` : ""}${getExportFileExtension({ format: exportFormat })}`,
+				mimeType: getExportMimeType({ format: exportFormat }),
 			});
 
 			editor.project.clearExportState();
@@ -145,7 +186,7 @@ function ExportPopover({
 	};
 
 	return (
-		<PopoverContent className="bg-background mr-4 flex w-80 flex-col p-0">
+		<PopoverContent className="bg-background mr-4 flex max-h-[80vh] w-[22rem] flex-col overflow-y-auto p-0">
 			{exportResult && !exportResult.success ? (
 				<ExportError
 					error={exportResult.error || "Unknown error occurred"}
@@ -163,6 +204,17 @@ function ExportPopover({
 						{!isExporting && (
 							<>
 								<div className="flex flex-col">
+									<ProfilePicker
+										profileId={profileId}
+										onChange={setProfileId}
+										canvasWidth={activeProject.settings.canvasSize.width}
+										canvasHeight={activeProject.settings.canvasSize.height}
+										durationSeconds={durationSeconds}
+										projectFps={frameRateToFloat(activeProject.settings.fps)}
+									/>
+
+									{!profile && (
+										<>
 									<Section
 										collapsible
 										defaultOpen={false}
@@ -230,6 +282,8 @@ function ExportPopover({
 											</RadioGroup>
 										</SectionContent>
 									</Section>
+										</>
+									)}
 
 									<Section collapsible defaultOpen={false}>
 										<SectionHeader>
@@ -286,6 +340,142 @@ function ExportPopover({
 				</>
 			)}
 		</PopoverContent>
+	);
+}
+
+function ProfilePicker({
+	profileId,
+	onChange,
+	canvasWidth,
+	canvasHeight,
+	durationSeconds,
+	projectFps,
+}: {
+	profileId: string;
+	onChange: (id: string) => void;
+	canvasWidth: number;
+	canvasHeight: number;
+	durationSeconds: number;
+	projectFps: number;
+}) {
+	const profile = getExportProfile(profileId);
+	const checks = profile
+		? checkProfile({ profile, canvasWidth, canvasHeight, durationSeconds, projectFps })
+		: [];
+
+	return (
+		<div className="flex flex-col gap-3 border-b p-3">
+			<div className="flex flex-col gap-1.5">
+				<Label htmlFor="export-profile" className="text-xs">
+					Perfil de plataforma
+				</Label>
+				<select
+					id="export-profile"
+					value={profileId}
+					onChange={(event) => onChange(event.target.value)}
+					className="bg-accent text-foreground h-9 w-full rounded-md px-2 text-sm"
+				>
+					<option value="custom">Personalizado (elijo yo)</option>
+					{PLATFORM_ORDER.map((platform) => (
+						<optgroup key={platform.id} label={platform.label}>
+							{EXPORT_PROFILES.filter((item) => item.platform === platform.id).map(
+								(item) => (
+									<option key={item.id} value={item.id}>
+										{item.name}
+									</option>
+								),
+							)}
+						</optgroup>
+					))}
+				</select>
+			</div>
+
+			{profile && (
+				<div className="flex flex-col gap-2 text-xs">
+					<p className="text-muted-foreground">
+						{profile.description}. Ajustes tomados de los requisitos de la plataforma:
+					</p>
+					<ul className="bg-accent/50 grid grid-cols-2 gap-x-3 gap-y-1 rounded-md p-2">
+						<li>
+							<span className="text-muted-foreground">Tamaño </span>
+							{profile.width}×{profile.height}
+						</li>
+						<li>
+							<span className="text-muted-foreground">Fotogramas </span>
+							{profile.fps} fps
+						</li>
+						<li>
+							<span className="text-muted-foreground">Video </span>
+							H.264 · {profile.videoBitrateMbps} Mbps
+						</li>
+						<li>
+							<span className="text-muted-foreground">Audio </span>
+							AAC {profile.audioBitrateKbps} kbps · {profile.audioSampleRate / 1000} kHz
+						</li>
+						<li>
+							<span className="text-muted-foreground">Duración máx. </span>
+							{profile.maxDurationSeconds === null
+								? "sin dato"
+								: profile.maxDurationSeconds >= 60
+									? `${Math.round(profile.maxDurationSeconds / 60)} min`
+									: `${profile.maxDurationSeconds} s`}
+						</li>
+						<li>
+							<span className="text-muted-foreground">Peso aprox. </span>
+							{Math.max(1, Math.round(estimateFileSizeMB({ profile, durationSeconds })))} MB
+						</li>
+					</ul>
+
+					<ul className="flex flex-col gap-1">
+						{checks.map((check) => (
+							<li
+								key={check.message}
+								className={cn(
+									"flex gap-1.5",
+									check.level === "warning" ? "text-amber-400" : "text-muted-foreground",
+								)}
+							>
+								<span aria-hidden>{check.level === "warning" ? "⚠" : "✓"}</span>
+								<span>{check.message}</span>
+							</li>
+						))}
+					</ul>
+
+					<details className="text-muted-foreground">
+						<summary className="hover:text-foreground cursor-pointer">
+							Notas y fuentes
+						</summary>
+						<ul className="mt-1.5 flex list-disc flex-col gap-1 pl-4">
+							{profile.notes.map((note) => (
+								<li key={note}>{note}</li>
+							))}
+						</ul>
+						<ul className="mt-2 flex flex-col gap-1">
+							{profile.sources.map((source) => (
+								<li key={source.url}>
+									<a
+										href={source.url}
+										target="_blank"
+										rel="noreferrer"
+										className="hover:text-foreground underline"
+									>
+										{source.label}
+									</a>{" "}
+									<span>({ORIGIN_LABEL[source.origin]})</span>
+								</li>
+							))}
+						</ul>
+						<p className="mt-2">
+							Origen de los datos: tamaño {ORIGIN_LABEL[profile.origins.resolution]}
+							{profile.origins.duration
+								? `, duración ${ORIGIN_LABEL[profile.origins.duration]}`
+								: ""}
+							, bitrate {ORIGIN_LABEL[profile.origins.bitrate]}.
+						</p>
+					</details>
+				</div>
+			)}
+		</div>
 	);
 }
 

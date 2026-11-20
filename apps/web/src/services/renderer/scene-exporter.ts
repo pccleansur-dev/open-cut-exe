@@ -26,6 +26,10 @@ type ExportParams = {
 	fps: FrameRate;
 	format: ExportFormat;
 	quality: ExportQuality;
+	/** Bits/s exactos; si faltan se usa el nivel de `quality`. */
+	videoBitrate?: number;
+	audioBitrate?: number;
+	keyFrameInterval?: number;
 	shouldIncludeAudio?: boolean;
 	audioBuffer?: AudioBuffer;
 };
@@ -48,6 +52,9 @@ export class SceneExporter extends EventEmitter<SceneExporterEvents> {
 	private renderer: CanvasRenderer;
 	private format: ExportFormat;
 	private quality: ExportQuality;
+	private videoBitrate?: number;
+	private audioBitrate?: number;
+	private keyFrameInterval?: number;
 	private shouldIncludeAudio: boolean;
 	private audioBuffer?: AudioBuffer;
 
@@ -59,6 +66,9 @@ export class SceneExporter extends EventEmitter<SceneExporterEvents> {
 		fps,
 		format,
 		quality,
+		videoBitrate,
+		audioBitrate,
+		keyFrameInterval,
 		shouldIncludeAudio,
 		audioBuffer,
 	}: ExportParams) {
@@ -71,6 +81,9 @@ export class SceneExporter extends EventEmitter<SceneExporterEvents> {
 
 		this.format = format;
 		this.quality = quality;
+		this.videoBitrate = videoBitrate;
+		this.audioBitrate = audioBitrate;
+		this.keyFrameInterval = keyFrameInterval;
 		this.shouldIncludeAudio = shouldIncludeAudio ?? false;
 		this.audioBuffer = audioBuffer;
 	}
@@ -91,8 +104,11 @@ export class SceneExporter extends EventEmitter<SceneExporterEvents> {
 		);
 		const frameCount = Math.floor(rootNode.duration / ticksPerFrame);
 
+		// En MP4 el índice (moov) va al inicio: lo exigen YouTube y Meta para procesar bien el archivo.
 		const outputFormat =
-			this.format === "webm" ? new WebMOutputFormat() : new Mp4OutputFormat();
+			this.format === "webm"
+				? new WebMOutputFormat()
+				: new Mp4OutputFormat({ fastStart: "in-memory" });
 
 		const output = new Output({
 			format: outputFormat,
@@ -101,7 +117,10 @@ export class SceneExporter extends EventEmitter<SceneExporterEvents> {
 
 		const videoSource = new CanvasSource(this.renderer.getOutputCanvas(), {
 			codec: this.format === "webm" ? "vp9" : "avc",
-			bitrate: qualityMap[this.quality],
+			bitrate: this.videoBitrate ?? qualityMap[this.quality],
+			...(this.keyFrameInterval !== undefined && {
+				keyFrameInterval: this.keyFrameInterval,
+			}),
 		});
 
 		output.addVideoTrack(videoSource, { frameRate: fpsFloat });
@@ -109,6 +128,7 @@ export class SceneExporter extends EventEmitter<SceneExporterEvents> {
 		let audioSource: AudioBufferSource | null = null;
 		if (this.shouldIncludeAudio && this.audioBuffer) {
 			let audioCodec: "aac" | "opus" = this.format === "webm" ? "opus" : "aac";
+			let audioBitrate = this.audioBitrate ?? qualityMap[this.quality];
 
 			if (audioCodec === "aac" && typeof AudioEncoder !== "undefined") {
 				const { supported } = await AudioEncoder.isConfigSupported({
@@ -120,9 +140,30 @@ export class SceneExporter extends EventEmitter<SceneExporterEvents> {
 				if (!supported) audioCodec = "opus";
 			}
 
+			// El AAC del navegador no admite todos los bitrates (p. ej. 384 kbps estéreo que
+			// recomienda YouTube): se usa el más alto que sí soporte sin pasar del pedido.
+			if (this.audioBitrate && audioCodec === "aac" && typeof AudioEncoder !== "undefined") {
+				const wanted = this.audioBitrate;
+				const ladder = [...new Set([wanted, 320000, 256000, 192000, 160000, 128000])]
+					.filter((bitrate) => bitrate <= wanted)
+					.sort((a, b) => b - a);
+				for (const bitrate of ladder) {
+					const { supported } = await AudioEncoder.isConfigSupported({
+						codec: "mp4a.40.2",
+						sampleRate: this.audioBuffer.sampleRate,
+						numberOfChannels: this.audioBuffer.numberOfChannels,
+						bitrate,
+					});
+					if (supported) {
+						audioBitrate = bitrate;
+						break;
+					}
+				}
+			}
+
 			audioSource = new AudioBufferSource({
 				codec: audioCodec,
-				bitrate: qualityMap[this.quality],
+				bitrate: audioBitrate,
 			});
 			output.addAudioTrack(audioSource);
 		}

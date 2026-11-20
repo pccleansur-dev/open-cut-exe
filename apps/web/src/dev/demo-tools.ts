@@ -1,0 +1,154 @@
+/**
+ * SOLO DESARROLLO. Expone en `window.__ocDemo` funciones para montar a mano
+ * un proyecto de demostración con las herramientas nuevas (transiciones,
+ * efectos rápidos, looks, plantillas de texto). Se puede borrar sin afectar al editor.
+ */
+import type { EditorCore } from "@/core";
+import { applyQuickEffect } from "@/effects/quick-effects";
+import { getExportProfile } from "@/export/profiles";
+import { applyTransition } from "@/transitions/apply";
+import { TEXT_TEMPLATES, insertTextTemplate } from "@/text/templates";
+import { buildEffectElement, buildTextElement } from "@/timeline/element-utils";
+import { TICKS_PER_SECOND, roundMediaTime } from "@/wasm";
+
+const ticks = (seconds: number) => roundMediaTime({ time: seconds * TICKS_PER_SECOND });
+
+export function installDemoTools(editor: EditorCore) {
+	const api = {
+		clips() {
+			return editor.scenes
+				.getActiveScene()
+				.tracks.main.elements.map((element) => ({
+					id: element.id,
+					name: element.name,
+					start: element.startTime / TICKS_PER_SECOND,
+					duration: element.duration / TICKS_PER_SECOND,
+				}));
+		},
+		/** Exporta el proyecto a MP4 y envía el archivo (POST) a `url`. No bloquea: se consulta con exportStatus(). */
+		exportStart(
+			url: string,
+			quality: "low" | "medium" | "high" | "very_high" = "very_high",
+			profileId?: string,
+		) {
+			const state: Record<string, unknown> = { status: "running" };
+			(window as unknown as { __ocExport: typeof state }).__ocExport = state;
+			editor.playback.pause();
+			const { fps } = editor.project.getActive().settings;
+			const profile = profileId ? getExportProfile(profileId) : undefined;
+			const options = profile
+				? {
+						format: "mp4" as const,
+						quality: "high" as const,
+						fps: { numerator: Math.round(profile.fps), denominator: 1 },
+						includeAudio: true,
+						videoBitrate: profile.videoBitrateMbps * 1_000_000,
+						audioBitrate: profile.audioBitrateKbps * 1000,
+						audioSampleRate: profile.audioSampleRate,
+						keyFrameInterval: profile.keyFrameIntervalSeconds,
+					}
+				: { format: "mp4" as const, quality, fps, includeAudio: true };
+			editor.project
+				.export({ options })
+				.then(async (result) => {
+					if (!result.success || !result.buffer) {
+						Object.assign(state, { status: "error", error: result.error ?? "sin archivo" });
+						return;
+					}
+					const response = await fetch(url, { method: "POST", body: result.buffer });
+					Object.assign(state, {
+						status: response.ok ? "done" : "error",
+						bytes: result.buffer.byteLength,
+						post: response.status,
+					});
+				})
+				.catch((error: unknown) => {
+					Object.assign(state, { status: "error", error: String(error) });
+				});
+		},
+		exportStatus() {
+			const state = (window as unknown as { __ocExport?: Record<string, unknown> }).__ocExport;
+			return { ...state, progress: editor.project.getExportState().progress };
+		},
+		/** Salta a un segundo exacto de la línea de tiempo (para revisar el resultado). */
+		seek(seconds: number) {
+			editor.playback.pause();
+			editor.playback.seek({ time: ticks(seconds) });
+		},
+		select(elementId: string) {
+			const main = editor.scenes.getActiveScene().tracks.main;
+			editor.selection.setSelectedElements({
+				elements: [{ trackId: main.id, elementId }],
+			});
+		},
+		clearOverlay() {
+			const refs = editor.scenes
+				.getActiveScene()
+				.tracks.overlay.flatMap((track) =>
+					track.elements.map((element) => ({ trackId: track.id, elementId: element.id })),
+				);
+			if (refs.length > 0) editor.timeline.deleteElements({ elements: refs });
+			return refs.length;
+		},
+		look(effectType: string, start: number, duration: number, name?: string) {
+			const element = buildEffectElement({
+				effectType,
+				startTime: ticks(start),
+				duration: ticks(duration),
+			});
+			editor.timeline.insertElement({
+				element: { ...element, ...(name && { name }) },
+				placement: { mode: "auto", trackType: "effect" },
+			});
+		},
+		quick(clipId: string, effectId: string, intensity = 1, bpm = 140) {
+			api.select(clipId);
+			return applyQuickEffect({ editor, effectId, intensity, bpm });
+		},
+		transition(
+			clipId: string,
+			transitionId: string,
+			seconds = 0.6,
+			where: "start" | "end" = "start",
+		) {
+			api.select(clipId);
+			return applyTransition({ editor, transitionId, durationSeconds: seconds, where });
+		},
+		template(templateId: string, start: number, duration: number, content: string) {
+			const template = TEXT_TEMPLATES.find((candidate) => candidate.id === templateId);
+			if (!template) throw new Error(`Plantilla desconocida: ${templateId}`);
+			insertTextTemplate({
+				editor,
+				template,
+				startSeconds: start,
+				durationSeconds: duration,
+				content,
+			});
+		},
+		/** Rótulo pequeño que dice qué herramienta se está usando. */
+		label(text: string, start: number, duration: number, y: number, color = "#ffffff", background = "#000000") {
+			const { canvasSize } = editor.project.getActive().settings;
+			const element = buildTextElement({
+				raw: {
+					name: text,
+					duration: ticks(duration),
+					params: {
+						content: text,
+						fontFamily: "Arial",
+						fontWeight: "bold",
+						fontSize: 2.1,
+						color,
+						"background.enabled": true,
+						"background.color": background,
+						"background.paddingX": 22,
+						"background.paddingY": 12,
+						"transform.positionY": Math.round(y * canvasSize.height),
+					} as never,
+				},
+				startTime: ticks(start),
+			});
+			editor.timeline.insertElement({ element, placement: { mode: "auto" } });
+		},
+	};
+	(window as unknown as { __ocDemo: typeof api }).__ocDemo = api;
+}

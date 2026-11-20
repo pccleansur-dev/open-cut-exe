@@ -8,13 +8,22 @@ import { effectPreviewService } from "@/services/renderer/effect-preview";
 import { useEditor } from "@/editor/use-editor";
 import { buildEffectElement } from "@/timeline/element-utils";
 import type { EffectDefinition } from "@/effects/types";
+import { QuickEffectsSection } from "@/effects/components/quick-effects-section";
 
 export function EffectsView() {
 	const effects = effectsRegistry.getAll();
 
 	return (
 		<PanelView title="Effects">
-			<EffectsGrid effects={effects} />
+			<div className="flex flex-col gap-5">
+				<QuickEffectsSection />
+				<div className="flex flex-col gap-2">
+					<span className="text-muted-foreground text-xs font-medium">
+						Efectos de capa (arrastra a la línea de tiempo)
+					</span>
+					<EffectsGrid effects={effects} />
+				</div>
+			</div>
 		</PanelView>
 	);
 }

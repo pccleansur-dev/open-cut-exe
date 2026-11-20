@@ -18,6 +18,14 @@ export interface ExportOptions {
 	quality: ExportQuality;
 	fps?: FrameRate;
 	includeAudio?: boolean;
+	/** Bitrate exacto de video en bits/s. Si se indica, sustituye al de `quality`. */
+	videoBitrate?: number;
+	/** Bitrate exacto de audio en bits/s. Si se indica, sustituye al de `quality`. */
+	audioBitrate?: number;
+	/** Frecuencia de muestreo del audio exportado (por defecto 44100 Hz). */
+	audioSampleRate?: number;
+	/** Segundos entre fotogramas clave. */
+	keyFrameInterval?: number;
 }
 
 export interface ExportResult {

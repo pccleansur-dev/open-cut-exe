@@ -9,6 +9,60 @@ use crate::{EffectPass, UniformValue};
 
 const GAUSSIAN_BLUR_SHADER_ID: &str = "gaussian-blur";
 const GAUSSIAN_BLUR_SHADER_SOURCE: &str = include_str!("shaders/gaussian_blur.wgsl");
+const COLOR_ADJUST_SHADER_ID: &str = "color-adjust";
+const COLOR_ADJUST_SHADER_SOURCE: &str = include_str!("shaders/color_adjust.wgsl");
+const RGB_SPLIT_SHADER_ID: &str = "rgb-split";
+const RGB_SPLIT_SHADER_SOURCE: &str = include_str!("shaders/rgb_split.wgsl");
+
+fn create_effect_pipeline(
+    context: &GpuContext,
+    label: &str,
+    layout: &wgpu::PipelineLayout,
+    vertex_module: &wgpu::ShaderModule,
+    fragment_source: &str,
+) -> wgpu::RenderPipeline {
+    let fragment_module = context
+        .device()
+        .create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some(label),
+            source: wgpu::ShaderSource::Wgsl(fragment_source.into()),
+        });
+    context
+        .device()
+        .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(label),
+            layout: Some(layout),
+            vertex: wgpu::VertexState {
+                module: vertex_module,
+                entry_point: Some("vertex_main"),
+                buffers: &[wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<[f32; 2]>() as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &[wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32x2,
+                        offset: 0,
+                        shader_location: 0,
+                    }],
+                }],
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &fragment_module,
+                entry_point: Some("fragment_main"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: context.texture_format(),
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        })
+}
 
 pub struct ApplyEffectsOptions<'a> {
     pub source: &'a wgpu::Texture,
@@ -131,8 +185,31 @@ impl EffectPipeline {
                     multiview_mask: None,
                     cache: None,
                 });
-        let pipelines =
+        let mut pipelines =
             HashMap::from([(GAUSSIAN_BLUR_SHADER_ID.to_string(), gaussian_blur_pipeline)]);
+        for (id, label, source) in [
+            (
+                COLOR_ADJUST_SHADER_ID,
+                "effects-color-adjust-shader",
+                COLOR_ADJUST_SHADER_SOURCE,
+            ),
+            (
+                RGB_SPLIT_SHADER_ID,
+                "effects-rgb-split-shader",
+                RGB_SPLIT_SHADER_SOURCE,
+            ),
+        ] {
+            pipelines.insert(
+                id.to_string(),
+                create_effect_pipeline(
+                    context,
+                    label,
+                    &pipeline_layout,
+                    &vertex_shader_module,
+                    source,
+                ),
+            );
+        }
 
         Self {
             uniform_bind_group_layout,
@@ -268,12 +345,51 @@ fn pack_effect_uniforms(
     height: u32,
 ) -> Result<EffectUniformBuffer, EffectsError> {
     let shader = pass.shader.as_str();
-    let sigma = read_number_uniform(pass, "u_sigma")?;
-    let step = read_number_uniform(pass, "u_step")?;
-    let direction = read_vec2_uniform(pass, "u_direction")?;
+    let (direction, scalars, allowed): ([f32; 2], [f32; 4], &[&str]) = match shader {
+        COLOR_ADJUST_SHADER_ID => (
+            [
+                read_number_uniform(pass, "u_vignette")?,
+                read_number_uniform(pass, "u_tint")?,
+            ],
+            [
+                read_number_uniform(pass, "u_brightness")?,
+                read_number_uniform(pass, "u_contrast")?,
+                read_number_uniform(pass, "u_saturation")?,
+                read_number_uniform(pass, "u_temperature")?,
+            ],
+            &[
+                "u_vignette",
+                "u_tint",
+                "u_brightness",
+                "u_contrast",
+                "u_saturation",
+                "u_temperature",
+            ],
+        ),
+        RGB_SPLIT_SHADER_ID => (
+            [0.0, 0.0],
+            [
+                read_number_uniform(pass, "u_amount")?,
+                read_number_uniform(pass, "u_angle")?,
+                0.0,
+                0.0,
+            ],
+            &["u_amount", "u_angle"],
+        ),
+        _ => (
+            read_vec2_uniform(pass, "u_direction")?,
+            [
+                read_number_uniform(pass, "u_sigma")?,
+                read_number_uniform(pass, "u_step")?,
+                0.0,
+                0.0,
+            ],
+            &["u_sigma", "u_step", "u_direction"],
+        ),
+    };
 
     for uniform in pass.uniforms.keys() {
-        if uniform == "u_sigma" || uniform == "u_step" || uniform == "u_direction" {
+        if allowed.contains(&uniform.as_str()) {
             continue;
         }
         return Err(EffectsError::UnsupportedUniform {
@@ -285,7 +401,7 @@ fn pack_effect_uniforms(
     Ok(EffectUniformBuffer {
         resolution: [width as f32, height as f32],
         direction,
-        scalars: [sigma, step, 0.0, 0.0],
+        scalars,
     })
 }
 
