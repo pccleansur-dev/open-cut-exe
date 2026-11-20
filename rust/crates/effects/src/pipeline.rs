@@ -13,6 +13,12 @@ const COLOR_ADJUST_SHADER_ID: &str = "color-adjust";
 const COLOR_ADJUST_SHADER_SOURCE: &str = include_str!("shaders/color_adjust.wgsl");
 const RGB_SPLIT_SHADER_ID: &str = "rgb-split";
 const RGB_SPLIT_SHADER_SOURCE: &str = include_str!("shaders/rgb_split.wgsl");
+const GLOW_SHADER_ID: &str = "glow";
+const GLOW_SHADER_SOURCE: &str = include_str!("shaders/glow.wgsl");
+const PIXELATE_SHADER_ID: &str = "pixelate";
+const PIXELATE_SHADER_SOURCE: &str = include_str!("shaders/pixelate.wgsl");
+const VHS_SHADER_ID: &str = "vhs";
+const VHS_SHADER_SOURCE: &str = include_str!("shaders/vhs.wgsl");
 
 fn create_effect_pipeline(
     context: &GpuContext,
@@ -198,6 +204,21 @@ impl EffectPipeline {
                 "effects-rgb-split-shader",
                 RGB_SPLIT_SHADER_SOURCE,
             ),
+            (
+                GLOW_SHADER_ID,
+                "effects-glow-shader",
+                GLOW_SHADER_SOURCE,
+            ),
+            (
+                PIXELATE_SHADER_ID,
+                "effects-pixelate-shader",
+                PIXELATE_SHADER_SOURCE,
+            ),
+            (
+                VHS_SHADER_ID,
+                "effects-vhs-shader",
+                VHS_SHADER_SOURCE,
+            ),
         ] {
             pipelines.insert(
                 id.to_string(),
@@ -365,6 +386,31 @@ fn pack_effect_uniforms(
                 "u_saturation",
                 "u_temperature",
             ],
+        ),
+        GLOW_SHADER_ID => (
+            [0.0, 0.0],
+            [
+                read_number_uniform(pass, "u_intensity")?,
+                read_number_uniform(pass, "u_radius")?,
+                read_number_uniform(pass, "u_threshold")?,
+                0.0,
+            ],
+            &["u_intensity", "u_radius", "u_threshold"],
+        ),
+        PIXELATE_SHADER_ID => (
+            [0.0, 0.0],
+            [read_number_uniform(pass, "u_size")?, 0.0, 0.0, 0.0],
+            &["u_size"],
+        ),
+        VHS_SHADER_ID => (
+            [0.0, 0.0],
+            [
+                read_number_uniform(pass, "u_scanlines")?,
+                read_number_uniform(pass, "u_offset")?,
+                read_number_uniform(pass, "u_noise")?,
+                0.0,
+            ],
+            &["u_scanlines", "u_offset", "u_noise"],
         ),
         RGB_SPLIT_SHADER_ID => (
             [0.0, 0.0],

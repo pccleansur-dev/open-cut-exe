@@ -33,11 +33,13 @@ export interface TransitionDefinition {
 	in: (ctx: TransitionContext) => TransitionTrack[];
 	/** Si es true, además se inserta un efecto Blur en una pista de efectos. */
 	blur?: boolean;
+	/** Efecto de capa (de la lista de efectos) que se inserta sobre el corte, con estos parámetros. */
+	layer?: { effectType: string; params?: Record<string, number> };
 }
 
 const k = (t: number, v: number | RestValue): TransitionKey => ({ t, v });
 
-export const TRANSITIONS: TransitionDefinition[] = [
+const BASE_TRANSITIONS: TransitionDefinition[] = [
 	{
 		id: "fade",
 		name: "Fundido",
@@ -196,6 +198,61 @@ export const TRANSITIONS: TransitionDefinition[] = [
 		in: () => [{ path: "opacity", keys: [k(0, 0.25), k(1, "rest")] }],
 	},
 ];
+
+/** Transiciones que además insertan un efecto de capa con shader (rgb-split, glow...). */
+const LAYERED_TRANSITIONS: TransitionDefinition[] = [
+	{
+		id: "glitch",
+		name: "Glitch",
+		description: "Saltos y aberración RGB en el corte",
+		glyph: "▚",
+		layer: { effectType: "rgb-split", params: { amount: 28, angle: 12 } },
+		out: ({ canvasWidth }) => [
+			{
+				path: "transform.positionX",
+				keys: [
+					k(0, "rest"),
+					k(0.3, canvasWidth * 0.05),
+					k(0.55, -canvasWidth * 0.04),
+					k(0.8, canvasWidth * 0.06),
+					k(1, 0),
+				],
+			},
+			{ path: "opacity", keys: [k(0, "rest"), k(0.7, "rest"), k(1, 0)] },
+		],
+		in: ({ canvasWidth }) => [
+			{
+				path: "transform.positionX",
+				keys: [
+					k(0, -canvasWidth * 0.06),
+					k(0.3, canvasWidth * 0.04),
+					k(0.6, -canvasWidth * 0.03),
+					k(1, "rest"),
+				],
+			},
+			{ path: "opacity", keys: [k(0, 0), k(0.3, "rest")] },
+		],
+	},
+	{
+		id: "flash",
+		name: "Destello",
+		description: "Resplandor intenso que ciega y revela",
+		glyph: "✺",
+		layer: { effectType: "glow", params: { intensity: 200, radius: 70, threshold: 0 } },
+		out: () => [
+			{ path: "transform.scaleX", keys: [k(0, "rest"), k(1, 1.15)] },
+			{ path: "transform.scaleY", keys: [k(0, "rest"), k(1, 1.15)] },
+			{ path: "opacity", keys: [k(0, "rest"), k(1, 0.35)] },
+		],
+		in: () => [
+			{ path: "transform.scaleX", keys: [k(0, 1.15), k(1, "rest")] },
+			{ path: "transform.scaleY", keys: [k(0, 1.15), k(1, "rest")] },
+			{ path: "opacity", keys: [k(0, 0.35), k(1, "rest")] },
+		],
+	},
+];
+
+export const TRANSITIONS: TransitionDefinition[] = [...BASE_TRANSITIONS, ...LAYERED_TRANSITIONS];
 
 export function getTransition(id: string): TransitionDefinition | undefined {
 	return TRANSITIONS.find((transition) => transition.id === id);

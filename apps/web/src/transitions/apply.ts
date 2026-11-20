@@ -21,7 +21,7 @@ export interface TransitionResult {
 	message: string;
 }
 
-const TRANSITION_EFFECT_NAME = "Transición: Desenfoque";
+const TRANSITION_EFFECT_PREFIX = "Transición:";
 const DEFAULT_VALUE: Record<string, number> = {
 	opacity: 1,
 	"transform.scaleX": 1,
@@ -217,7 +217,7 @@ function findTransitionBlurs({
 	for (const track of editor.scenes.getActiveScene().tracks.overlay) {
 		if (track.type !== "effect") continue;
 		for (const element of track.elements) {
-			if (element.name !== TRANSITION_EFFECT_NAME) continue;
+			if (!element.name.startsWith(TRANSITION_EFFECT_PREFIX)) continue;
 			const middle = element.startTime + element.duration / 2;
 			if (Math.abs(middle - cutTime) <= tolerance) {
 				found.push({ trackId: track.id, elementId: element.id });
@@ -326,16 +326,22 @@ export function applyTransition({
 	});
 	if (stale.length > 0) editor.timeline.deleteElements({ elements: stale });
 
-	if (definition.blur) {
+	const layer: { effectType: string; params?: Record<string, number> } | undefined =
+		definition.blur ? { effectType: "blur" } : definition.layer;
+	if (layer) {
 		const length = Math.max(1, (boundary.before ? before : 0) + (boundary.after ? after : 0));
 		const startTime = Math.max(0, boundary.time - (boundary.before ? before : 0));
 		const element = buildEffectElement({
-			effectType: "blur",
+			effectType: layer.effectType,
 			startTime: roundMediaTime({ time: startTime }),
 			duration: roundMediaTime({ time: length }) as MediaTime,
 		});
 		editor.timeline.insertElement({
-			element: { ...element, name: TRANSITION_EFFECT_NAME },
+			element: {
+				...element,
+				name: `${TRANSITION_EFFECT_PREFIX} ${definition.name}`,
+				params: { ...element.params, ...layer.params },
+			},
 			placement: { mode: "auto", trackType: "effect" },
 		});
 	}

@@ -119,6 +119,14 @@ export function installDemoTools(editor: EditorCore) {
 			editor.timeline.updateElements({ updates });
 			return updates.length;
 		},
+		/** Deshace los últimos `steps` comandos del historial. */
+		undo(steps = 1) {
+			for (let i = 0; i < steps; i++) editor.command.undo();
+		},
+		/** Foto serializada de las pistas actuales (para comparar antes/después de una prueba). */
+		snapshot() {
+			return JSON.stringify(editor.scenes.getActiveScene().tracks);
+		},
 		/** Salta a un segundo exacto de la línea de tiempo (para revisar el resultado). */
 		seek(seconds: number) {
 			editor.playback.pause();

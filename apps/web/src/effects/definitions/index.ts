@@ -1,11 +1,13 @@
 import { effectsRegistry } from "../registry";
 import { blurEffectDefinition } from "./blur";
 import { colorEffectDefinitions, rgbSplitEffectDefinition } from "./color";
+import { stylizeEffectDefinitions } from "./stylize";
 
 const defaultEffects = [
 	blurEffectDefinition,
 	...colorEffectDefinitions,
 	rgbSplitEffectDefinition,
+	...stylizeEffectDefinitions,
 ];
 
 export function registerDefaultEffects(): void {
