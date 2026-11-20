@@ -39,6 +39,8 @@ import {
 	checkProfile,
 	estimateFileSizeMB,
 	getExportProfile,
+	resolveProfileVideo,
+	type ExportFpsChoice,
 	type ExportPlatform,
 	type SpecOrigin,
 } from "@/export/profiles";
@@ -135,6 +137,7 @@ function ExportPopover({
 		DEFAULT_EXPORT_OPTIONS.includeAudio ?? true,
 	);
 	const [profileId, setProfileId] = useState<string>("custom");
+	const [fpsChoice, setFpsChoice] = useState<"project" | ExportFpsChoice>("project");
 	const profile = getExportProfile(profileId);
 	const totalDuration = useEditor((e) => e.timeline.getTotalDuration());
 	const durationSeconds = totalDuration / TICKS_PER_SECOND;
@@ -143,23 +146,30 @@ function ExportPopover({
 		if (!activeProject) return;
 
 		// Con un perfil, la plataforma manda: formato, fps, bitrates y GOP salen de sus requisitos.
-		const options = profile
-			? {
-					format: "mp4" as const,
-					quality: "high" as const,
-					fps: { numerator: Math.round(profile.fps), denominator: 1 },
-					includeAudio: shouldIncludeAudio,
-					videoBitrate: profile.videoBitrateMbps * 1_000_000,
-					audioBitrate: profile.audioBitrateKbps * 1000,
-					audioSampleRate: profile.audioSampleRate,
-					keyFrameInterval: profile.keyFrameIntervalSeconds,
-				}
-			: {
-					format,
-					quality,
-					fps: activeProject.settings.fps,
-					includeAudio: shouldIncludeAudio,
-				};
+		const profileVideo = profile
+			? resolveProfileVideo({ profile, fps: fpsChoice === 60 ? 60 : 30 })
+			: null;
+		const options =
+			profile && profileVideo
+				? {
+						format: "mp4" as const,
+						quality: "high" as const,
+						fps: { numerator: Math.round(profileVideo.fps), denominator: 1 },
+						includeAudio: shouldIncludeAudio,
+						videoBitrate: Math.round(profileVideo.videoBitrateMbps * 1_000_000),
+						audioBitrate: profile.audioBitrateKbps * 1000,
+						audioSampleRate: profile.audioSampleRate,
+						keyFrameInterval: profile.keyFrameIntervalSeconds,
+					}
+				: {
+						format,
+						quality,
+						fps:
+							fpsChoice === "project"
+								? activeProject.settings.fps
+								: { numerator: fpsChoice, denominator: 1 },
+						includeAudio: shouldIncludeAudio,
+					};
 		const exportFormat = options.format;
 
 		const result = await editor.project.export({ options });
@@ -172,7 +182,7 @@ function ExportPopover({
 		if (result.success && result.buffer) {
 			downloadBuffer({
 				buffer: result.buffer,
-				filename: `${activeProject.metadata.name}${profile ? ` - ${profile.platformLabel}` : ""}${getExportFileExtension({ format: exportFormat })}`,
+				filename: `${activeProject.metadata.name}${profile ? ` - ${profile.platformLabel}` : ""}${fpsChoice === 60 ? " 60fps" : ""}${getExportFileExtension({ format: exportFormat })}`,
 				mimeType: getExportMimeType({ format: exportFormat }),
 			});
 
@@ -207,6 +217,8 @@ function ExportPopover({
 									<ProfilePicker
 										profileId={profileId}
 										onChange={setProfileId}
+										fpsChoice={fpsChoice}
+										onFpsChange={setFpsChoice}
 										canvasWidth={activeProject.settings.canvasSize.width}
 										canvasHeight={activeProject.settings.canvasSize.height}
 										durationSeconds={durationSeconds}
@@ -346,6 +358,8 @@ function ExportPopover({
 function ProfilePicker({
 	profileId,
 	onChange,
+	fpsChoice,
+	onFpsChange,
 	canvasWidth,
 	canvasHeight,
 	durationSeconds,
@@ -353,15 +367,32 @@ function ProfilePicker({
 }: {
 	profileId: string;
 	onChange: (id: string) => void;
+	fpsChoice: "project" | ExportFpsChoice;
+	onFpsChange: (fps: "project" | ExportFpsChoice) => void;
 	canvasWidth: number;
 	canvasHeight: number;
 	durationSeconds: number;
 	projectFps: number;
 }) {
 	const profile = getExportProfile(profileId);
+	// Con un perfil, "proyecto" equivale a los 30 fps del perfil.
+	const effectiveFps: ExportFpsChoice = fpsChoice === 60 ? 60 : 30;
+	const video = profile ? resolveProfileVideo({ profile, fps: effectiveFps }) : null;
 	const checks = profile
-		? checkProfile({ profile, canvasWidth, canvasHeight, durationSeconds, projectFps })
+		? checkProfile({
+				profile,
+				canvasWidth,
+				canvasHeight,
+				durationSeconds,
+				projectFps,
+				fps: effectiveFps,
+			})
 		: [];
+	const fpsOptions: { value: "project" | ExportFpsChoice; label: string }[] = [
+		...(profile ? [] : [{ value: "project" as const, label: `Proyecto (${projectFps})` }]),
+		{ value: 30, label: "30 fps" },
+		{ value: 60, label: "60 fps" },
+	];
 
 	return (
 		<div className="flex flex-col gap-3 border-b p-3">
@@ -388,6 +419,27 @@ function ProfilePicker({
 						</optgroup>
 					))}
 				</select>
+				<span className="mt-1.5 text-xs">Fotogramas por segundo</span>
+				<div
+					className="bg-accent grid gap-1 rounded-md p-1"
+					style={{ gridTemplateColumns: `repeat(${fpsOptions.length}, minmax(0, 1fr))` }}
+				>
+					{fpsOptions.map((option) => (
+						<button
+							key={option.value}
+							type="button"
+							onClick={() => onFpsChange(option.value)}
+							className={cn(
+								"rounded px-2 py-1.5 text-xs transition-colors",
+								(profile ? effectiveFps === option.value : fpsChoice === option.value)
+									? "bg-background text-foreground shadow-sm"
+									: "text-muted-foreground hover:text-foreground",
+							)}
+						>
+							{option.label}
+						</button>
+					))}
+				</div>
 			</div>
 
 			{profile && (
@@ -402,11 +454,11 @@ function ProfilePicker({
 						</li>
 						<li>
 							<span className="text-muted-foreground">Fotogramas </span>
-							{profile.fps} fps
+							{video?.fps} fps
 						</li>
 						<li>
 							<span className="text-muted-foreground">Video </span>
-							H.264 · {profile.videoBitrateMbps} Mbps
+							H.264 · {video?.videoBitrateMbps} Mbps
 						</li>
 						<li>
 							<span className="text-muted-foreground">Audio </span>
@@ -422,7 +474,7 @@ function ProfilePicker({
 						</li>
 						<li>
 							<span className="text-muted-foreground">Peso aprox. </span>
-							{Math.max(1, Math.round(estimateFileSizeMB({ profile, durationSeconds })))} MB
+							{Math.max(1, Math.round(estimateFileSizeMB({ profile, durationSeconds, fps: effectiveFps })))} MB
 						</li>
 					</ul>
 

@@ -376,6 +376,61 @@ export function getExportProfile(id: string): ExportProfile | undefined {
 	return EXPORT_PROFILES.find((profile) => profile.id === id);
 }
 
+export const EXPORT_FPS_CHOICES = [30, 60] as const;
+export type ExportFpsChoice = (typeof EXPORT_FPS_CHOICES)[number];
+
+/**
+ * Bitrate de video a 60 fps. YouTube publica su tabla (1080p: 12 Mbps; 4K: 53 a 68 Mbps,
+ * usamos 60). Las demás plataformas no publican un valor: se sube en proporción al de
+ * 30 fps y siempre por debajo de sus topes.
+ */
+const BITRATE_60_MBPS: Record<string, { mbps: number; origin: SpecOrigin }> = {
+	tiktok: { mbps: 12, origin: "recommendation" },
+	"instagram-reels": { mbps: 12, origin: "recommendation" },
+	"instagram-feed": { mbps: 12, origin: "recommendation" },
+	"instagram-stories": { mbps: 9, origin: "recommendation" },
+	"facebook-reels": { mbps: 12, origin: "recommendation" },
+	"facebook-feed": { mbps: 15, origin: "recommendation" },
+	"youtube-shorts": { mbps: 12, origin: "official" },
+	"youtube-1080p": { mbps: 12, origin: "official" },
+	"youtube-4k": { mbps: 60, origin: "official" },
+};
+
+/** ¿La plataforma admite exportar a estos fotogramas por segundo? */
+export function profileSupportsFps({
+	profile,
+	fps,
+}: {
+	profile: ExportProfile;
+	fps: number;
+}): boolean {
+	if (!profile.fpsRange) return true;
+	return fps >= profile.fpsRange[0] && fps <= profile.fpsRange[1];
+}
+
+/** Ajustes de video del perfil para los fps elegidos. */
+export function resolveProfileVideo({
+	profile,
+	fps,
+}: {
+	profile: ExportProfile;
+	fps: ExportFpsChoice;
+}): { fps: number; videoBitrateMbps: number; bitrateOrigin: SpecOrigin } {
+	if (fps === 60) {
+		const high = BITRATE_60_MBPS[profile.id];
+		return {
+			fps: 60,
+			videoBitrateMbps: high?.mbps ?? profile.videoBitrateMbps * 1.5,
+			bitrateOrigin: high?.origin ?? "recommendation",
+		};
+	}
+	return {
+		fps: profile.fps,
+		videoBitrateMbps: profile.videoBitrateMbps,
+		bitrateOrigin: profile.origins.bitrate,
+	};
+}
+
 export interface ProfileCheck {
 	level: "ok" | "warning";
 	message: string;
@@ -388,14 +443,17 @@ export function checkProfile({
 	canvasHeight,
 	durationSeconds,
 	projectFps,
+	fps,
 }: {
 	profile: ExportProfile;
 	canvasWidth: number;
 	canvasHeight: number;
 	durationSeconds: number;
 	projectFps: number;
+	fps: ExportFpsChoice;
 }): ProfileCheck[] {
 	const checks: ProfileCheck[] = [];
+	const video = resolveProfileVideo({ profile, fps });
 	const ratio = canvasWidth / canvasHeight;
 	const target = profile.width / profile.height;
 
@@ -447,10 +505,7 @@ export function checkProfile({
 		}
 	}
 
-	const estimatedMB =
-		((profile.videoBitrateMbps * 1000 + profile.audioBitrateKbps) * durationSeconds) /
-		8 /
-		1000;
+	const estimatedMB = estimateFileSizeMB({ profile, durationSeconds, fps });
 	if (profile.maxFileSizeMB !== null && estimatedMB > profile.maxFileSizeMB) {
 		checks.push({
 			level: "warning",
@@ -458,10 +513,33 @@ export function checkProfile({
 		});
 	}
 
-	if (Math.abs(projectFps - profile.fps) > 0.5) {
+	if (!profileSupportsFps({ profile, fps: video.fps })) {
+		checks.push({
+			level: "warning",
+			message: `La plataforma admite ${profile.fpsRange?.[0]}–${profile.fpsRange?.[1]} fps y elegiste ${video.fps}.`,
+		});
+	}
+
+	if (Math.abs(projectFps - video.fps) > 0.5) {
 		checks.push({
 			level: "ok",
-			message: `El proyecto va a ${projectFps} fps; se exportará a ${profile.fps} fps.`,
+			message: `El proyecto va a ${projectFps} fps; se exportará a ${video.fps} fps.`,
+		});
+	}
+
+	if (video.fps > projectFps + 0.5) {
+		checks.push({
+			level: "ok",
+			message:
+				"A más fps se animan con más suavidad las transiciones, textos y efectos. El video grabado solo gana fluidez si ya se grabó a esos fps; si no, se repiten fotogramas.",
+		});
+	}
+
+	if (profile.id === "youtube-4k" && video.fps === 60) {
+		checks.push({
+			level: "warning",
+			message:
+				"4K a 60 fps es muy exigente: el codificador del navegador puede rechazarlo según tu equipo y tardará bastante.",
 		});
 	}
 
@@ -471,15 +549,14 @@ export function checkProfile({
 export function estimateFileSizeMB({
 	profile,
 	durationSeconds,
+	fps = 30,
 }: {
 	profile: ExportProfile;
 	durationSeconds: number;
+	fps?: ExportFpsChoice;
 }): number {
-	return (
-		((profile.videoBitrateMbps * 1000 + profile.audioBitrateKbps) * durationSeconds) /
-		8 /
-		1000
-	);
+	const { videoBitrateMbps } = resolveProfileVideo({ profile, fps });
+	return ((videoBitrateMbps * 1000 + profile.audioBitrateKbps) * durationSeconds) / 8 / 1000;
 }
 
 function formatDuration(seconds: number): string {

@@ -5,7 +5,7 @@
  */
 import type { EditorCore } from "@/core";
 import { applyQuickEffect } from "@/effects/quick-effects";
-import { getExportProfile } from "@/export/profiles";
+import { getExportProfile, resolveProfileVideo } from "@/export/profiles";
 import { applyTransition } from "@/transitions/apply";
 import { TEXT_TEMPLATES, insertTextTemplate } from "@/text/templates";
 import { buildEffectElement, buildTextElement } from "@/timeline/element-utils";
@@ -30,19 +30,23 @@ export function installDemoTools(editor: EditorCore) {
 			url: string,
 			quality: "low" | "medium" | "high" | "very_high" = "very_high",
 			profileId?: string,
+			fps60 = false,
 		) {
 			const state: Record<string, unknown> = { status: "running" };
 			(window as unknown as { __ocExport: typeof state }).__ocExport = state;
 			editor.playback.pause();
 			const { fps } = editor.project.getActive().settings;
 			const profile = profileId ? getExportProfile(profileId) : undefined;
-			const options = profile
+			const video = profile
+				? resolveProfileVideo({ profile, fps: fps60 ? 60 : 30 })
+				: null;
+			const options = profile && video
 				? {
 						format: "mp4" as const,
 						quality: "high" as const,
-						fps: { numerator: Math.round(profile.fps), denominator: 1 },
+						fps: { numerator: Math.round(video.fps), denominator: 1 },
 						includeAudio: true,
-						videoBitrate: profile.videoBitrateMbps * 1_000_000,
+						videoBitrate: Math.round(video.videoBitrateMbps * 1_000_000),
 						audioBitrate: profile.audioBitrateKbps * 1000,
 						audioSampleRate: profile.audioSampleRate,
 						keyFrameInterval: profile.keyFrameIntervalSeconds,
