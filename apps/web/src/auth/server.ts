@@ -4,9 +4,10 @@ import { Redis } from "@upstash/redis";
 import { db } from "@/db";
 import { webEnv } from "@/env/web";
 
+// En modo local no hay Redis real: el cliente se crea igualmente (no conecta hasta usarse).
 const redis = new Redis({
-	url: webEnv.UPSTASH_REDIS_REST_URL,
-	token: webEnv.UPSTASH_REDIS_REST_TOKEN,
+	url: webEnv.UPSTASH_REDIS_REST_URL ?? "http://localhost:8079",
+	token: webEnv.UPSTASH_REDIS_REST_TOKEN ?? "local",
 });
 
 export const auth = betterAuth({

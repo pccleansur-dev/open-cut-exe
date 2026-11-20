@@ -129,7 +129,11 @@ function SoundEffectsView() {
 
 				if (!shouldIgnore) {
 					if (!response.ok) {
-						throw new Error(`Failed to fetch: ${response.status}`);
+						throw new Error(
+							response.status === 503
+								? "La biblioteca de sonidos no está disponible en modo local"
+								: `Failed to fetch: ${response.status}`,
+						);
 					}
 
 					const data = await response.json();
@@ -142,7 +146,7 @@ function SoundEffectsView() {
 				}
 			} catch (error) {
 				if (!shouldIgnore) {
-					console.error("Failed to fetch top sounds:", error);
+					console.warn("Failed to fetch top sounds:", error);
 					setError({
 						error:
 							error instanceof Error ? error.message : "Failed to load sounds",

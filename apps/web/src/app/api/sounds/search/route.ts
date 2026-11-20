@@ -1,4 +1,4 @@
-import { webEnv } from "@/env/web";
+import { localServices, webEnv } from "@/env/web";
 import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { checkRateLimit } from "@/auth/rate-limit";
@@ -149,6 +149,16 @@ function transformFreesoundResult(
 
 export async function GET(request: NextRequest) {
 	try {
+		if (!localServices.sounds) {
+			return NextResponse.json(
+				{
+					error:
+						"La biblioteca de sonidos no está disponible en modo local (falta la clave de Freesound y conexión a internet)",
+				},
+				{ status: 503 },
+			);
+		}
+
 		const { limited } = await checkRateLimit({ request });
 		if (limited) {
 			return NextResponse.json({ error: "Too many requests" }, { status: 429 });
@@ -202,7 +212,7 @@ export async function GET(request: NextRequest) {
 
 		const params = new URLSearchParams({
 			query: query || "",
-			token: webEnv.FREESOUND_API_KEY,
+			token: webEnv.FREESOUND_API_KEY ?? "",
 			page: page.toString(),
 			page_size: pageSize.toString(),
 			sort: sortParam,
