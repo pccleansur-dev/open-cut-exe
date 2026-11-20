@@ -6,6 +6,7 @@ import { PanelView } from "@/components/editor/panels/assets/views/base-panel";
 import { MediaDragOverlay } from "@/components/editor/panels/assets/drag-overlay";
 import { DraggableItem } from "@/components/editor/panels/assets/draggable-item";
 import { Button } from "@/components/ui/button";
+import { PhoneTransferButton } from "@/components/desktop/phone-transfer-button";
 import { toast } from "sonner";
 import {
 	ContextMenu,
@@ -202,6 +203,7 @@ export function MediaView() {
 						sortOrder={mediaSortOrder}
 						onSort={handleSort}
 						onImport={openFilePicker}
+						onPhoneFiles={(files) => processFiles({ files })}
 					/>
 				}
 				className={cn(isDragOver && "bg-accent/30")}
@@ -513,6 +515,7 @@ function MediaActions({
 	sortOrder,
 	onSort,
 	onImport,
+	onPhoneFiles,
 }: {
 	mediaViewMode: MediaViewMode;
 	setMediaViewMode: (mode: MediaViewMode) => void;
@@ -521,9 +524,11 @@ function MediaActions({
 	sortOrder: MediaSortOrder;
 	onSort: ({ key }: { key: MediaSortKey }) => void;
 	onImport: () => void;
+	onPhoneFiles: (files: File[]) => Promise<void>;
 }) {
 	return (
 		<div className="flex gap-1.5">
+			<PhoneTransferButton onFiles={onPhoneFiles} />
 			<TooltipProvider>
 				<Tooltip>
 					<TooltipTrigger asChild>
