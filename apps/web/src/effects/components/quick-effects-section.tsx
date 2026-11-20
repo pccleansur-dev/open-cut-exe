@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Slider } from "@/components/ui/slider";
+import { BeatDetector } from "@/effects/components/beat-detector";
 import { useEditor } from "@/editor/use-editor";
 import {
 	QUICK_EFFECTS,
@@ -27,6 +28,7 @@ export function QuickEffectsSection() {
 	return (
 		<div className="flex flex-col gap-3">
 			<style>{QUICK_PREVIEW_CSS}</style>
+			<BeatDetector onBpm={setBpm} />
 			<span className="text-muted-foreground text-xs font-medium">
 				Efectos rápidos (selecciona un clip)
 			</span>
