@@ -12,3 +12,5 @@
 next-env.d.ts
 
 *.tsbuildinfo
+# Compilacion para el instalador de escritorio
+.next-desktop/

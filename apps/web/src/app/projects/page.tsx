@@ -7,6 +7,7 @@ import type { KeyboardEvent, MouseEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { TemplatePickerButton } from "@/project/components/template-picker";
+import { UpdateButton } from "@/components/desktop/update-button";
 import {
 	BACKUP_EXTENSION,
 	importProjectBackup,
@@ -555,6 +556,7 @@ function NewProjectButton() {
 					if (file) void handleImport(file);
 				}}
 			/>
+			<UpdateButton />
 			<TemplatePickerButton />
 			<Button
 				size="lg"

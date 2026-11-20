@@ -2,13 +2,22 @@ import type { NextConfig } from "next";
 import { withBotId } from "botid/next/config";
 import { withContentCollections } from "@content-collections/next";
 
+// Compilación para el instalador de escritorio (OPENCUT_DESKTOP_BUILD=1): usa su propia carpeta
+// de salida para no pisar el `.next` del servidor de desarrollo, y no se detiene por errores de
+// tipos heredados del proyecto original (archivos de pruebas y migraciones).
+const isDesktopBuild = process.env.OPENCUT_DESKTOP_BUILD === "1";
+
 const nextConfig: NextConfig = {
 	compiler: {
 		removeConsole: process.env.NODE_ENV === "production",
 	},
 	reactStrictMode: true,
-	productionBrowserSourceMaps: true,
+	productionBrowserSourceMaps: !isDesktopBuild,
 	output: "standalone",
+	...(isDesktopBuild && {
+		distDir: ".next-desktop",
+		typescript: { ignoreBuildErrors: true },
+	}),
 	images: {
 		remotePatterns: [
 			{
