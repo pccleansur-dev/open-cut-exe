@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { KeyboardEvent, MouseEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { TemplatePickerButton } from "@/project/components/template-picker";
 import {
 	BACKUP_EXTENSION,
 	importProjectBackup,
@@ -554,6 +555,7 @@ function NewProjectButton() {
 					if (file) void handleImport(file);
 				}}
 			/>
+			<TemplatePickerButton />
 			<Button
 				size="lg"
 				variant="outline"

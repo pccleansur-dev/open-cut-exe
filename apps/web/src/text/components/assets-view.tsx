@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DraggableItem } from "@/components/editor/panels/assets/draggable-item";
 import { PanelView } from "@/components/editor/panels/assets/views/base-panel";
@@ -18,6 +18,8 @@ import {
 } from "@/text/animations";
 import { TEXT_TEMPLATES, insertTextTemplate } from "@/text/templates";
 import { TEXT_PREVIEW_CSS } from "@/text/preview-css";
+import { applyBrand, useBrandKit } from "@/brand/brand-kit";
+import { BrandKitSection } from "@/brand/brand-kit-section";
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
 	return (
@@ -29,6 +31,11 @@ export function TextView() {
 	const editor = useEditor();
 	const [side, setSide] = useState<TextAnimationSide>("both");
 	const [seconds, setSeconds] = useState(0.4);
+	const { brand } = useBrandKit();
+	const templates = useMemo(
+		() => TEXT_TEMPLATES.map((template) => applyBrand(template, brand)),
+		[brand],
+	);
 
 	const handleAddToTimeline = ({ currentTime }: { currentTime: MediaTime }) => {
 		const activeScene = editor.scenes.getActiveScene();
@@ -79,11 +86,12 @@ export function TextView() {
 
 				<div className="flex flex-col gap-2">
 					<SectionTitle>Plantillas</SectionTitle>
+				<BrandKitSection />
 					<div
 						className="grid gap-2"
 						style={{ gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))" }}
 					>
-						{TEXT_TEMPLATES.map((template) => (
+						{templates.map((template) => (
 							<button
 								key={template.id}
 								type="button"

@@ -111,6 +111,25 @@ export const TEXT_TEMPLATES: TextTemplate[] = [
 		params: { fontFamily: "Impact", fontSize: 8, color: "#ffffff" },
 		animation: { id: "shake", side: "in" },
 	},
+	{
+		id: "brand-tag",
+		name: "Marca",
+		content: "TU MARCA",
+		previewStyle: { color: "#fff", background: RED, fontFamily: "Impact" },
+		y: 0.45,
+		seconds: 4,
+		params: {
+			fontFamily: "Impact",
+			fontSize: 3,
+			color: "#ffffff",
+			letterSpacing: 3,
+			"background.enabled": true,
+			"background.color": RED,
+			"background.paddingX": 26,
+			"background.paddingY": 14,
+		},
+		animation: { id: "fade", side: "both" },
+	},
 ];
 
 export function insertTextTemplate({
