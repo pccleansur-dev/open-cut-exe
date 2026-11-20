@@ -6,6 +6,9 @@
     "packages/*"
   ],
   "scripts": {
+    "postinstall": "node scripts/apply-wasm.mjs",
+    "wasm:apply": "node scripts/apply-wasm.mjs",
+    "wasm:docker": "node scripts/build-wasm-docker.mjs",
     "build:tools": "turbo run build --filter=@opencut/tools",
     "build:wasm": "wasm-pack build rust/wasm --target bundler --out-dir pkg",
     "build:web": "turbo run build --filter=@opencut/web",

@@ -6,6 +6,11 @@
 import type { EditorCore } from "@/core";
 import { applyQuickEffect } from "@/effects/quick-effects";
 import { getExportProfile, resolveProfileVideo } from "@/export/profiles";
+import { storageService } from "@/services/storage/service";
+import {
+	exportProjectBackup,
+	importProjectBackup,
+} from "@/services/storage/project-backup";
 import { applyTransition } from "@/transitions/apply";
 import { TEXT_TEMPLATES, insertTextTemplate } from "@/text/templates";
 import { buildEffectElement, buildTextElement } from "@/timeline/element-utils";
@@ -73,6 +78,29 @@ export function installDemoTools(editor: EditorCore) {
 		exportStatus() {
 			const state = (window as unknown as { __ocExport?: Record<string, unknown> }).__ocExport;
 			return { ...state, progress: editor.project.getExportState().progress };
+		},
+		/** Prueba de respaldo: exporta el proyecto activo, lo importa como copia, verifica y borra la copia. */
+		async backupRoundTrip() {
+			const projectId = editor.project.getActive().metadata.id;
+			const { blob, mediaCount } = await exportProjectBackup({ projectId });
+			const file = new File([blob], "test.opencutproject");
+			const imported = await importProjectBackup({ file });
+			const copy = await storageService.loadProject({ id: imported.projectId });
+			const copyMedia = await storageService.loadAllMediaAssets({ projectId: imported.projectId });
+			const sizesMatch = copyMedia.every((asset) => asset.file.size > 0);
+			const summary = {
+				bytes: blob.size,
+				mediaOriginal: mediaCount,
+				mediaCopia: copyMedia.length,
+				tamanosOk: sizesMatch,
+				nombreCopia: imported.name,
+				renombrado: imported.renamed,
+				clipsPrincipal: copy?.project.scenes[0].tracks.main.elements.length,
+				pistasSuperpuestas: copy?.project.scenes[0].tracks.overlay.length,
+			};
+			await storageService.deleteProjectMedia({ projectId: imported.projectId });
+			await storageService.deleteProject({ id: imported.projectId });
+			return summary;
 		},
 		/** Salta a un segundo exacto de la línea de tiempo (para revisar el resultado). */
 		seek(seconds: number) {

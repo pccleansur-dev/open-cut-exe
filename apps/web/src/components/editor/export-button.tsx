@@ -45,6 +45,8 @@ import {
 	type SpecOrigin,
 } from "@/export/profiles";
 import { frameRateToFloat } from "@/fps/utils";
+import { toast } from "sonner";
+import { exportProjectBackup } from "@/services/storage/project-backup";
 import { TICKS_PER_SECOND } from "@/wasm";
 
 const PLATFORM_ORDER: { id: ExportPlatform; label: string }[] = [
@@ -136,6 +138,7 @@ function ExportPopover({
 	const [shouldIncludeAudio, setShouldIncludeAudio] = useState<boolean>(
 		DEFAULT_EXPORT_OPTIONS.includeAudio ?? true,
 	);
+	const [isBackingUp, setIsBackingUp] = useState(false);
 	const [profileId, setProfileId] = useState<string>("custom");
 	const [fpsChoice, setFpsChoice] = useState<"project" | ExportFpsChoice>("project");
 	const profile = getExportProfile(profileId);
@@ -188,6 +191,27 @@ function ExportPopover({
 
 			editor.project.clearExportState();
 			onOpenChange(false);
+		}
+	};
+
+	const handleBackup = async () => {
+		if (!activeProject) return;
+		setIsBackingUp(true);
+		try {
+			const { blob, fileName, mediaCount } = await exportProjectBackup({
+				projectId: activeProject.metadata.id,
+			});
+			const url = URL.createObjectURL(blob);
+			const link = document.createElement("a");
+			link.href = url;
+			link.download = fileName;
+			link.click();
+			setTimeout(() => URL.revokeObjectURL(url), 10_000);
+			toast.success(`Respaldo guardado (${mediaCount} medios): ${fileName}`);
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "No se pudo crear el respaldo");
+		} finally {
+			setIsBackingUp(false);
 		}
 	};
 
@@ -316,6 +340,19 @@ function ExportPopover({
 											</div>
 										</SectionContent>
 									</Section>
+								</div>
+
+								<div className="px-3">
+									<Button
+										variant="outline"
+										size="sm"
+										className="w-full text-xs"
+										disabled={isBackingUp}
+										onClick={handleBackup}
+										title="Guarda el proyecto y sus medios en un archivo .opencutproject"
+									>
+										{isBackingUp ? "Creando respaldo…" : "Guardar respaldo del proyecto"}
+									</Button>
 								</div>
 
 								<div className="p-3 pt-0">

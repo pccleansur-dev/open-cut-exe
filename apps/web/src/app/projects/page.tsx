@@ -4,8 +4,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { KeyboardEvent, MouseEvent } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import {
+	BACKUP_EXTENSION,
+	importProjectBackup,
+} from "@/services/storage/project-backup";
 import type { EditorCore } from "@/core";
 import { MigrationDialog } from "@/project/components/migration-dialog";
 import { StoragePersistenceDialog } from "@/services/storage/components/storage-persistence-dialog";
@@ -515,15 +519,62 @@ function NewProjectButton() {
 		router.push(`/editor/${projectId}`);
 	};
 
+	const fileInputRef = useRef<HTMLInputElement>(null);
+	const [isImporting, setIsImporting] = useState(false);
+
+	const handleImport = async (file: File) => {
+		setIsImporting(true);
+		try {
+			const result = await importProjectBackup({ file });
+			toast.success(
+				result.renamed
+					? `Proyecto importado como «${result.name}» (ya existía uno igual)`
+					: `Proyecto «${result.name}» importado`,
+			);
+			window.location.reload();
+		} catch (error) {
+			toast.error(
+				error instanceof Error ? error.message : "No se pudo importar el respaldo",
+			);
+		} finally {
+			setIsImporting(false);
+		}
+	};
+
 	return (
-		<Button
-			size="lg"
-			className="flex px-5 md:px-6"
-			onClick={handleCreateProject}
-		>
-			<span className="text-sm font-medium hidden md:block">New project</span>
-			<span className="text-sm font-medium block md:hidden">New</span>
-		</Button>
+		<>
+			<input
+				ref={fileInputRef}
+				type="file"
+				accept={BACKUP_EXTENSION}
+				className="hidden"
+				onChange={(event) => {
+					const file = event.target.files?.[0];
+					event.target.value = "";
+					if (file) void handleImport(file);
+				}}
+			/>
+			<Button
+				size="lg"
+				variant="outline"
+				className="flex px-5 md:px-6"
+				disabled={isImporting}
+				onClick={() => fileInputRef.current?.click()}
+				title="Importar un respaldo (.opencutproject)"
+			>
+				<span className="text-sm font-medium">
+					{isImporting ? "Importando…" : "Importar"}
+				</span>
+			</Button>
+			<Button
+				size="lg"
+				className="flex px-5 md:px-6"
+				onClick={handleCreateProject}
+			>
+				<span className="text-sm font-medium hidden md:block">New project</span>
+				<span className="text-sm font-medium block md:hidden">New</span>
+			</Button>
+		</>
 	);
 }
 
