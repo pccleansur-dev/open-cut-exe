@@ -326,6 +326,78 @@ const textElementParams: ElementParamDefinition[] = [
 	},
 ];
 
+// Contorno y sombra del texto. Los valores están en píxeles sobre un lienzo de 1080 de alto.
+const textStyleEffectParams: ElementParamDefinition[] = [
+	{
+		key: "stroke.enabled",
+		label: "Stroke Enabled",
+		type: "boolean",
+		default: false,
+		keyframable: false,
+	},
+	{
+		key: "stroke.color",
+		label: "Stroke Color",
+		type: "color",
+		default: "#000000",
+		dependencies: [{ param: "stroke.enabled", equals: true }],
+	},
+	{
+		key: "stroke.width",
+		label: "Stroke Width",
+		type: "number",
+		default: 4,
+		min: 0,
+		max: 60,
+		step: 1,
+		dependencies: [{ param: "stroke.enabled", equals: true }],
+	},
+	{
+		key: "shadow.enabled",
+		label: "Shadow Enabled",
+		type: "boolean",
+		default: false,
+		keyframable: false,
+	},
+	{
+		key: "shadow.color",
+		label: "Shadow Color",
+		type: "color",
+		default: "#000000",
+		dependencies: [{ param: "shadow.enabled", equals: true }],
+	},
+	{
+		key: "shadow.blur",
+		label: "Shadow Blur",
+		type: "number",
+		default: 12,
+		min: 0,
+		max: 100,
+		step: 1,
+		dependencies: [{ param: "shadow.enabled", equals: true }],
+	},
+	{
+		key: "shadow.offsetX",
+		label: "Shadow Offset X",
+		type: "number",
+		default: 0,
+		min: -200,
+		max: 200,
+		step: 1,
+		dependencies: [{ param: "shadow.enabled", equals: true }],
+	},
+	{
+		key: "shadow.offsetY",
+		label: "Shadow Offset Y",
+		type: "number",
+		default: 6,
+		min: -200,
+		max: 200,
+		step: 1,
+		dependencies: [{ param: "shadow.enabled", equals: true }],
+	},
+];
+
 export const elementParamRegistry = new DefinitionRegistry<
 	ElementType,
 	readonly ElementParamDefinition[]
@@ -338,7 +410,7 @@ elementParamRegistry.register({
 elementParamRegistry.register({ key: "image", definition: visualElementParams });
 elementParamRegistry.register({
 	key: "text",
-	definition: [...textElementParams, ...visualElementParams],
+	definition: [...textElementParams, ...textStyleEffectParams, ...visualElementParams],
 });
 elementParamRegistry.register({
 	key: "sticker",

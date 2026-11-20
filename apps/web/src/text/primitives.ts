@@ -138,7 +138,22 @@ export function measureTextLayout({
 	};
 }
 
+export interface TextStrokeStyle {
+	color: string;
+	/** Grosor del contorno en píxeles del lienzo. */
+	width: number;
+}
+
+export interface TextShadowStyle {
+	color: string;
+	blur: number;
+	offsetX: number;
+	offsetY: number;
+}
+
 export function drawMeasuredTextLayout({
+	stroke,
+	shadow,
 	ctx,
 	layout,
 	textColor,
@@ -151,6 +166,8 @@ export function drawMeasuredTextLayout({
 	textColor: string;
 	background?: ResolvedTextBackgroundLike | null;
 	backgroundColor?: string;
+	stroke?: TextStrokeStyle | null;
+	shadow?: TextShadowStyle | null;
 	textBaseline?: CanvasTextBaseline;
 }): void {
 	ctx.font = layout.fontString;
@@ -199,7 +216,23 @@ export function drawMeasuredTextLayout({
 
 	for (let index = 0; index < layout.lines.length; index++) {
 		const lineY = index * layout.lineHeightPx - layout.block.visualCenterOffset;
+		if (shadow) {
+			ctx.shadowColor = shadow.color;
+			ctx.shadowBlur = shadow.blur;
+			ctx.shadowOffsetX = shadow.offsetX;
+			ctx.shadowOffsetY = shadow.offsetY;
+		}
+		if (stroke && stroke.width > 0) {
+			// El contorno va debajo del relleno y lleva la sombra; el relleno no la repite.
+			ctx.strokeStyle = stroke.color;
+			ctx.lineWidth = stroke.width;
+			ctx.lineJoin = "round";
+			ctx.lineCap = "round";
+			ctx.strokeText(layout.lines[index], 0, lineY);
+			ctx.shadowColor = "transparent";
+		}
 		ctx.fillText(layout.lines[index], 0, lineY);
+		ctx.shadowColor = "transparent";
 		drawTextDecoration({
 			ctx,
 			textDecoration: layout.textDecoration,

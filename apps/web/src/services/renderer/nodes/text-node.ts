@@ -2,7 +2,11 @@ import { BaseNode } from "./base-node";
 import type { TextElement } from "@/timeline";
 import type { EffectPass } from "@/effects/types";
 import type { BlendMode, Transform } from "@/rendering";
-import { drawMeasuredTextLayout } from "@/text/primitives";
+import {
+	drawMeasuredTextLayout,
+	type TextShadowStyle,
+	type TextStrokeStyle,
+} from "@/text/primitives";
 import type { MeasuredTextElement } from "@/text/measure-element";
 
 export type TextNodeParams = TextElement & {
@@ -24,6 +28,32 @@ export interface ResolvedTextNodeState {
 }
 
 export class TextNode extends BaseNode<TextNodeParams, ResolvedTextNodeState> {}
+
+// Los valores de contorno y sombra se guardan en píxeles sobre un lienzo de 1080 de alto
+// y se escalan a la altura real del lienzo.
+const STYLE_REFERENCE_HEIGHT = 1080;
+
+function readTextStroke(node: TextNode): TextStrokeStyle | null {
+	const params = node.params.params as Record<string, unknown>;
+	if (params["stroke.enabled"] !== true) return null;
+	const scale = node.params.canvasHeight / STYLE_REFERENCE_HEIGHT;
+	return {
+		color: typeof params["stroke.color"] === "string" ? params["stroke.color"] : "#000000",
+		width: Number(params["stroke.width"] ?? 4) * scale,
+	};
+}
+
+function readTextShadow(node: TextNode): TextShadowStyle | null {
+	const params = node.params.params as Record<string, unknown>;
+	if (params["shadow.enabled"] !== true) return null;
+	const scale = node.params.canvasHeight / STYLE_REFERENCE_HEIGHT;
+	return {
+		color: typeof params["shadow.color"] === "string" ? params["shadow.color"] : "#000000",
+		blur: Number(params["shadow.blur"] ?? 12) * scale,
+		offsetX: Number(params["shadow.offsetX"] ?? 0) * scale,
+		offsetY: Number(params["shadow.offsetY"] ?? 6) * scale,
+	};
+}
 
 export function renderTextToContext({
 	node,
@@ -55,6 +85,8 @@ export function renderTextToContext({
 		background: resolved.measuredText.resolvedBackground,
 		backgroundColor: resolved.backgroundColor,
 		textBaseline: baseline,
+		stroke: readTextStroke(node),
+		shadow: readTextShadow(node),
 	});
 
 	ctx.restore();

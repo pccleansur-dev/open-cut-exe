@@ -4,6 +4,7 @@
  * efectos rápidos, looks, plantillas de texto). Se puede borrar sin afectar al editor.
  */
 import type { EditorCore } from "@/core";
+import type { TimelineElement } from "@/timeline";
 import { applyQuickEffect } from "@/effects/quick-effects";
 import { getExportProfile, resolveProfileVideo } from "@/export/profiles";
 import { storageService } from "@/services/storage/service";
@@ -101,6 +102,22 @@ export function installDemoTools(editor: EditorCore) {
 			await storageService.deleteProjectMedia({ projectId: imported.projectId });
 			await storageService.deleteProject({ id: imported.projectId });
 			return summary;
+		},
+		/** Cambia parámetros de estilo de los textos cuyo contenido coincide. Devuelve cuántos cambió. */
+		textStyle(content: string, patch: Record<string, string | number | boolean>) {
+			const updates = editor.scenes
+				.getActiveScene()
+				.tracks.overlay.flatMap((track) =>
+					track.elements
+						.filter((element) => element.type === "text" && element.params.content === content)
+						.map((element) => ({
+							trackId: track.id,
+							elementId: element.id,
+							patch: { params: patch } as Partial<TimelineElement>,
+						})),
+				);
+			editor.timeline.updateElements({ updates });
+			return updates.length;
 		},
 		/** Salta a un segundo exacto de la línea de tiempo (para revisar el resultado). */
 		seek(seconds: number) {
