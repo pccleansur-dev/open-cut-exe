@@ -67,19 +67,26 @@ export async function applyStabilizationToVideo({
 	smoothingRadius = 12,
 	onProgress,
 }: ApplyStabilizationArgs): Promise<ApplyStabilizationResult> {
-	const { frames } = await sampleVideoFrames({
-		file: videoFile,
-		fps,
-		onProgress: ({ progress }) => onProgress?.({ progress: progress * 0.6 }),
-	});
+	const { frames, scale, originalWidth, originalHeight } =
+		await sampleVideoFrames({
+			file: videoFile,
+			fps,
+			onProgress: ({ progress }) => onProgress?.({ progress: progress * 0.6 }),
+		});
 	if (frames.length < 2) {
 		return { keyframeCount: 0 };
 	}
 
-	const frameW = frames[0].width;
-	const frameH = frames[0].height;
-	const toCanvasX = canvasWidth / frameW;
-	const toCanvasY = canvasHeight / frameH;
+	// El video se ajusta al canvas por "cover" (llena recortando). Un
+	// desplazamiento de `o` px en el frame muestreado equivale a `o/scale` px de
+	// origen, y cada px de origen se ve `coverScale` px en el canvas. Así, el
+	// factor para pasar de px del frame a px de posición del canvas es
+	// `coverScale / scale` (uniforme en X e Y porque el cover escala parejo).
+	const coverScale = Math.max(
+		canvasWidth / originalWidth,
+		canvasHeight / originalHeight,
+	);
+	const pxToCanvas = coverScale / scale;
 
 	const grayFrames = frames.map((f) =>
 		rgbaToGray({ data: f.data, width: f.width, height: f.height }),
@@ -101,7 +108,7 @@ export async function applyStabilizationToVideo({
 				elementId,
 				propertyPath: "transform.positionX",
 				time,
-				value: basePositionX + offsets[i].dx * toCanvasX,
+				value: basePositionX + offsets[i].dx * pxToCanvas,
 				interpolation: "linear",
 			},
 			{
@@ -109,7 +116,7 @@ export async function applyStabilizationToVideo({
 				elementId,
 				propertyPath: "transform.positionY",
 				time,
-				value: basePositionY + offsets[i].dy * toCanvasY,
+				value: basePositionY + offsets[i].dy * pxToCanvas,
 				interpolation: "linear",
 			},
 		);
