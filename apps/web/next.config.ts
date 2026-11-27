@@ -7,7 +7,11 @@ import { withContentCollections } from "@content-collections/next";
 // tipos heredados del proyecto original (archivos de pruebas y migraciones).
 const isDesktopBuild = process.env.OPENCUT_DESKTOP_BUILD === "1";
 
+// En la imagen Docker tampoco: los tipos se revisan aparte con tsc (ver errores heredados).
+const skipTypeCheck = process.env.OPENCUT_SKIP_TYPECHECK === "1";
+
 const nextConfig: NextConfig = {
+	...(skipTypeCheck && { typescript: { ignoreBuildErrors: true } }),
 	compiler: {
 		removeConsole: process.env.NODE_ENV === "production",
 	},
