@@ -346,7 +346,8 @@ describe("mask snapping", () => {
 		// bounds.width=200 → localCanvasSize.width/2=100 is the right snap target.
 		// width=0.4, scale=1 → aabbHalfW = (0.4*200)/2 * 1 = 40.
 		// At scale=2.48 → rightEdge=0+40*2.48=99.2; |99.2-100|=0.8 < threshold(8)
-		// → snaps to scale=1*(100/40)=2.5; line at position 100.
+		// → snaps to scale=1*(100/40)=2.5. La caja está centrada y escala por igual:
+		// los dos bordes tocan a la vez, así que se muestran las dos guías.
 		const result = snapBoxMaskInteraction({
 			handleId: { kind: "scale" },
 			startParams: buildRectangleParams({ scale: 1 }),
@@ -357,10 +358,32 @@ describe("mask snapping", () => {
 		});
 
 		expect(result.params.scale).toBe(2.5);
-		expect(result.activeLines).toEqual([{ type: "vertical", position: 100 }]);
+		expect(result.activeLines).toEqual([
+			{ type: "vertical", position: -100 },
+			{ type: "vertical", position: 100 },
+		]);
 	});
 
 	test("snaps text mask movement using intrinsic text bounds", () => {
+		// Bun no tiene lienzo: basta uno simulado con medidas simétricas.
+		const previous = globalThis.OffscreenCanvas;
+		globalThis.OffscreenCanvas = class {
+			getContext() {
+				return {
+					save() {},
+					restore() {},
+					measureText: (text: string) => ({
+						width: text.length * 10,
+						actualBoundingBoxAscent: 8,
+						actualBoundingBoxDescent: 2,
+						fontBoundingBoxAscent: 8,
+						fontBoundingBoxDescent: 2,
+						actualBoundingBoxLeft: 0,
+						actualBoundingBoxRight: text.length * 10,
+					}),
+				};
+			}
+		} as unknown as typeof OffscreenCanvas;
 		const params = buildTextMaskParams({
 			centerX: 0.03,
 			centerY: -0.04,
@@ -380,6 +403,7 @@ describe("mask snapping", () => {
 			{ type: "vertical", position: 0 },
 			{ type: "horizontal", position: 0 },
 		]);
+		globalThis.OffscreenCanvas = previous;
 	});
 
 	test("snaps custom mask movement using path geometry bounds", () => {

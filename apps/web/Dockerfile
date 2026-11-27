@@ -26,7 +26,6 @@ COPY apps/web/ apps/web/
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
-ENV OPENCUT_SKIP_TYPECHECK=1
 
 # Build-time env stubs to pass zod validation
 ENV DATABASE_URL="postgresql://opencut:opencut@localhost:5432/opencut"
@@ -41,7 +40,7 @@ ENV FREESOUND_CLIENT_ID=$FREESOUND_CLIENT_ID
 ENV FREESOUND_API_KEY=$FREESOUND_API_KEY
 
 WORKDIR /app/apps/web
-RUN node node_modules/next/dist/bin/next build
+RUN node "$(node -p "require.resolve('next/dist/bin/next')")" build
 
 # Production image
 FROM node:22-alpine AS runner

@@ -24,8 +24,6 @@ jobs:
       NEXT_PUBLIC_SITE_URL: "http://localhost:3000"
       NEXT_PUBLIC_MARBLE_API_URL: "https://placeholder.example.com"
       NEXT_TELEMETRY_DISABLED: "1"
-      # El proyecto original trae errores de tipos (dos versiones de Next, entre otros).
-      OPENCUT_SKIP_TYPECHECK: "1"
 
     steps:
       - name: Checkout repository
@@ -46,18 +44,14 @@ jobs:
 
       - name: Run tests
         working-directory: apps/web
-        # Cada archivo en su propio proceso: así uno no depende de lo que cargó otro.
-        # Se dejan fuera seis archivos que fallan por problemas del proyecto original
-        # (importaciones circulares, carga del WASM y casos desactualizados).
-        # Al arreglarlos, quitarlos de la lista.
-        run: |
-          excluded='timeline/placement/__tests__/resolve|migrations/__tests__/v8-to-v9|migrations/__tests__/v27-to-v28|timeline/__tests__/update-pipeline|masks/__tests__/snap|keybindings/__tests__/persistence'
-          failed=0
-          for file in $(find src -name '*.test.ts' | grep -vE "$excluded" | sort); do
-            bun test "./$file" || failed=1
-          done
-          exit $failed
+        run: bun test src
 
+      # La compilación comprueba los tipos y genera lo que necesita el paso siguiente.
       - name: Build
         working-directory: apps/web
-        run: node node_modules/next/dist/bin/next build
+        run: node "$(node -p "require.resolve('next/dist/bin/next')")" build
+
+      # Incluye las pruebas, que la compilación no revisa.
+      - name: Check types
+        working-directory: apps/web
+        run: node "$(node -p "require.resolve('typescript/bin/tsc')")" --noEmit -p tsconfig.json

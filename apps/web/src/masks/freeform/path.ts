@@ -574,6 +574,24 @@ export function insertPointIntoFreeformSegment({
 	const splitPoint = lerpPoint({ a: p012, b: p123, t: clampedT });
 
 	const nextPoints = [...points];
+	// Lado recto (sin tiradores): el punto nuevo es una esquina, también sin tiradores.
+	const isStraight =
+		startPoint.outX === 0 &&
+		startPoint.outY === 0 &&
+		endPoint.inX === 0 &&
+		endPoint.inY === 0;
+	if (isStraight) {
+		nextPoints.splice(indices.startIndex + 1, 0, {
+			id: pointId,
+			x: splitPoint.x,
+			y: splitPoint.y,
+			inX: 0,
+			inY: 0,
+			outX: 0,
+			outY: 0,
+		});
+		return nextPoints;
+	}
 	nextPoints[indices.startIndex] = {
 		...startPoint,
 		outX: p01.x - startPoint.x,

@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
 	if (request.nextUrl.searchParams.has("file")) {
 		const path = inboxFile(request);
 		if (!path) return NextResponse.json({ error: "No existe" }, { status: 404 });
-		return new Response(Readable.toWeb(createReadStream(path)) as ReadableStream, {
+		return new Response(Readable.toWeb(createReadStream(path)) as unknown as ReadableStream, {
 			headers: {
 				"Content-Type": "application/octet-stream",
 				"Content-Length": String(statSync(path).size),

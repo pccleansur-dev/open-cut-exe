@@ -183,6 +183,18 @@ const ACTION_DEFAULT_SHORTCUTS_BY_ACTION = new Map<
 	readonly ShortcutKey[]
 >(ACTION_DEFAULT_SHORTCUTS);
 
+/** Acciones que no se pueden disparar sin datos: no admiten un atajo de teclado. */
+const ACTIONS_REQUIRING_ARGS: ReadonlySet<string> = new Set([
+	"remove-media-asset",
+	"remove-media-assets",
+]);
+
+export function isActionWithOptionalArgs(
+	value: string,
+): value is TActionWithOptionalArgs {
+	return Object.hasOwn(ACTIONS, value) && !ACTIONS_REQUIRING_ARGS.has(value);
+}
+
 export function getActionDefinition({
 	action,
 }: {

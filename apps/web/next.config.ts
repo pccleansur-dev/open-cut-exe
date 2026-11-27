@@ -3,15 +3,10 @@ import { withBotId } from "botid/next/config";
 import { withContentCollections } from "@content-collections/next";
 
 // Compilación para el instalador de escritorio (OPENCUT_DESKTOP_BUILD=1): usa su propia carpeta
-// de salida para no pisar el `.next` del servidor de desarrollo, y no se detiene por errores de
-// tipos heredados del proyecto original (archivos de pruebas y migraciones).
+// de salida para no pisar el `.next` del servidor de desarrollo.
 const isDesktopBuild = process.env.OPENCUT_DESKTOP_BUILD === "1";
 
-// En la imagen Docker tampoco: los tipos se revisan aparte con tsc (ver errores heredados).
-const skipTypeCheck = process.env.OPENCUT_SKIP_TYPECHECK === "1";
-
 const nextConfig: NextConfig = {
-	...(skipTypeCheck && { typescript: { ignoreBuildErrors: true } }),
 	compiler: {
 		removeConsole: process.env.NODE_ENV === "production",
 	},
@@ -33,7 +28,6 @@ const nextConfig: NextConfig = {
 	output: "standalone",
 	...(isDesktopBuild && {
 		distDir: ".next-desktop",
-		typescript: { ignoreBuildErrors: true },
 	}),
 	images: {
 		remotePatterns: [
