@@ -143,6 +143,8 @@ export function buildEffectElement({
 	};
 }
 
+const STICKER_INITIAL_SCALE = 0.4;
+
 export function buildStickerElement({
 	stickerId,
 	name,
@@ -168,7 +170,12 @@ export function buildStickerElement({
 		startTime,
 		trimStart: ZERO_MEDIA_TIME,
 		trimEnd: ZERO_MEDIA_TIME,
-		params: buildDefaultElementParams({ type: "sticker" }),
+		// Un sticker entra a un tamaño cómodo, no ocupando toda la pantalla.
+		params: {
+			...buildDefaultElementParams({ type: "sticker" }),
+			"transform.scaleX": STICKER_INITIAL_SCALE,
+			"transform.scaleY": STICKER_INITIAL_SCALE,
+		},
 	};
 }
 
