@@ -2,6 +2,9 @@ FROM oven/bun:1.2.18-alpine AS base
 
 FROM base AS builder
 
+# Next se compila y se ejecuta con Node: Bun no puede cargar el WASM al prerenderizar.
+RUN apk add --no-cache nodejs
+
 WORKDIR /app
 
 ARG FREESOUND_CLIENT_ID
@@ -38,10 +41,10 @@ ENV FREESOUND_CLIENT_ID=$FREESOUND_CLIENT_ID
 ENV FREESOUND_API_KEY=$FREESOUND_API_KEY
 
 WORKDIR /app/apps/web
-RUN bun run build
+RUN node node_modules/next/dist/bin/next build
 
 # Production image
-FROM base AS runner
+FROM node:22-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -68,4 +71,4 @@ ENV HOSTNAME="0.0.0.0"
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO /dev/null http://127.0.0.1:3000/api/health || exit 1
 
-CMD ["bun", "apps/web/server.js"]
+CMD ["node", "apps/web/server.js"]
