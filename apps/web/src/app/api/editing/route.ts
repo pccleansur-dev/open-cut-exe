@@ -72,7 +72,8 @@ async function authorize(request: Request): Promise<Caller | Response> {
 		}
 		const cookie = request.headers
 			.get("cookie")
-			?.split(/;s*/)
+			?.split(";")
+			.map((part) => part.trim())
 			.find((part) => part.startsWith(`${SESSION_COOKIE}=`));
 		const owner = readSession({
 			token: cookie?.slice(SESSION_COOKIE.length + 1),
