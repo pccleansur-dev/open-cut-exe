@@ -1,7 +1,14 @@
 import { InsertElementCommand } from "@/commands/timeline/element/insert-element";
 import type { EditorCore } from "@/core";
+import { effectsRegistry } from "@/effects";
+import type { ParamDefinition } from "@/params";
+import { elementParamRegistry, getElementParams } from "@/params/registry";
+import { TEXT_TEMPLATES, buildTextTemplateElement } from "@/text/templates";
+import { applyTransition, removeTransition } from "@/transitions/apply";
+import { TRANSITIONS } from "@/transitions/definitions";
 import { toElementDurationTicks } from "@/timeline/creation";
 import {
+	buildEffectElement,
 	buildElementFromMedia,
 	buildTextElement,
 } from "@/timeline/element-utils";
@@ -11,9 +18,15 @@ import type { CreateTimelineElement } from "@/timeline/types";
 import {
 	mediaTimeFromSeconds,
 	mediaTimeToSeconds,
+	roundMediaTime,
 	type MediaTime,
 } from "@/wasm";
-import type { EditingCommand, EditingResult } from "./protocol";
+import type {
+	EditingCommand,
+	EditingOperation,
+	EditingResult,
+} from "./protocol";
+import { validateParams } from "./validate-params";
 
 function seconds(time: MediaTime) {
 	return mediaTimeToSeconds({ time });
@@ -22,18 +35,94 @@ function seconds(time: MediaTime) {
 function insert({
 	editor,
 	element,
+	trackType,
 }: {
 	editor: EditorCore;
 	element: CreateTimelineElement;
+	trackType?: "effect";
 }) {
 	const command = new InsertElementCommand({
 		element,
-		placement: { mode: "auto" },
+		placement: { mode: "auto", ...(trackType && { trackType }) },
 	});
 	editor.command.execute({ command });
 	const trackId = command.getTrackId();
 	if (!trackId) throw new Error("Could not place element in the timeline");
 	return { trackId, elementId: command.getElementId() };
+}
+
+function describeParams(definitions: readonly ParamDefinition[]) {
+	return definitions.map((definition) => ({
+		key: definition.key,
+		type: definition.type,
+		default: definition.default,
+		...(definition.type === "number" && {
+			min: definition.min ?? null,
+			max: definition.max ?? null,
+		}),
+		...(definition.type === "select" && {
+			options: definition.options.map((option) => option.value),
+		}),
+	}));
+}
+
+/** Lo que la IA puede usar: transiciones, efectos, plantillas y parámetros editables. */
+function catalog(): EditingResult {
+	return {
+		transitions: TRANSITIONS.map(({ id, name, description }) => ({
+			id,
+			name,
+			description,
+		})),
+		effects: effectsRegistry.getAll().map((effect) => ({
+			effectType: effect.type,
+			name: effect.name,
+			params: describeParams(effect.params),
+		})),
+		textTemplates: TEXT_TEMPLATES.map(({ id, name, seconds }) => ({
+			id,
+			name,
+			defaultSeconds: seconds,
+		})),
+		elementParams: Object.fromEntries(
+			(["video", "image", "text", "sticker", "graphic", "audio"] as const).map(
+				(type) => [type, describeParams(elementParamRegistry.get(type))],
+			),
+		),
+	};
+}
+
+function findEffect(effectType: string) {
+	if (!effectsRegistry.has(effectType)) {
+		throw new Error("Unknown effect. Use catalog to list them.");
+	}
+	return effectsRegistry.get(effectType);
+}
+
+/** Aplica todo o nada: si una orden falla, se deshacen las anteriores. */
+function runBatch({
+	editor,
+	projectId,
+	commands,
+}: {
+	editor: EditorCore;
+	projectId: string;
+	commands: EditingOperation[];
+}): EditingResult {
+	const before = editor.command.getHistoryLength();
+	const results: EditingResult[] = [];
+	for (const [index, command] of commands.entries()) {
+		try {
+			results.push(executeEditingCommand({ editor, projectId, command }));
+		} catch (error) {
+			while (editor.command.getHistoryLength() > before) editor.command.undo();
+			const reason = error instanceof Error ? error.message : "failed";
+			throw new Error(
+				`Command ${index + 1} (${command.type}) failed, nothing was applied: ${reason}`,
+			);
+		}
+	}
+	return { results };
 }
 
 export function executeEditingCommand({
@@ -45,6 +134,8 @@ export function executeEditingCommand({
 	projectId: string;
 	command: EditingCommand;
 }): EditingResult {
+	if (command.type === "catalog") return catalog();
+
 	const project = editor.project.getActiveOrNull();
 	const scene = editor.scenes.getActiveSceneOrNull();
 	if (
@@ -59,6 +150,10 @@ export function executeEditingCommand({
 		return {
 			projectId,
 			projectName: project.metadata.name,
+			canvasSize: {
+				width: project.settings.canvasSize.width,
+				height: project.settings.canvasSize.height,
+			},
 			sceneId: scene.id,
 			sceneName: scene.name,
 			durationSeconds: seconds(editor.timeline.getTotalDuration()),
@@ -87,10 +182,25 @@ export function executeEditingCommand({
 							typeof element.params.content === "string" && {
 								text: element.params.content,
 							}),
+						...(element.type === "effect" && {
+							effectType: element.effectType,
+						}),
+						// Solo lo que difiere del valor por defecto, para no inflar la respuesta.
+						params: Object.fromEntries(
+							Object.entries(element.params ?? {}).filter(
+								([key, value]) =>
+									getElementParams({ element }).find((p) => p.key === key)
+										?.default !== value,
+							),
+						),
 					})),
 				}),
 			),
 		};
+	}
+
+	if (command.type === "batch") {
+		return runBatch({ editor, projectId, commands: command.commands });
 	}
 
 	if (command.sceneId !== scene.id) {
@@ -103,13 +213,99 @@ export function executeEditingCommand({
 				? undefined
 				: mediaTimeFromSeconds({ seconds: command.durationSeconds });
 		if (duration === 0) throw new Error("Text duration is too short");
+		const params = validateParams({
+			definitions: elementParamRegistry.get("text"),
+			params: command.params ?? {},
+		});
+		const startTime = mediaTimeFromSeconds({ seconds: command.startSeconds });
+		if (command.template === undefined) {
+			return insert({
+				editor,
+				element: buildTextElement({
+					raw: { params: { ...params, content: command.text }, duration },
+					startTime,
+				}),
+			});
+		}
+		const template = TEXT_TEMPLATES.find(({ id }) => id === command.template);
+		if (!template) throw new Error("Unknown template. Use catalog to list them.");
+		const element = buildTextTemplateElement({
+			editor,
+			template,
+			startSeconds: command.startSeconds,
+			durationSeconds: command.durationSeconds,
+			content: command.text,
+		});
 		return insert({
 			editor,
-			element: buildTextElement({
-				raw: { params: { content: command.text }, duration },
-				startTime: mediaTimeFromSeconds({ seconds: command.startSeconds }),
-			}),
+			element: {
+				...element,
+				params: { ...element.params, ...params },
+			} as CreateTimelineElement,
 		});
+	}
+
+	if (command.type === "add_effect") {
+		const definition = findEffect(command.effectType);
+		const params = validateParams({
+			definitions: definition.params,
+			params: command.params ?? {},
+		});
+		const element = buildEffectElement({
+			effectType: command.effectType,
+			startTime: mediaTimeFromSeconds({ seconds: command.startSeconds }),
+			duration: mediaTimeFromSeconds({ seconds: command.durationSeconds }),
+		});
+		return insert({
+			editor,
+			element: {
+				...element,
+				name: definition.name,
+				params: { ...element.params, ...params },
+			},
+			trackType: "effect",
+		});
+	}
+
+	if (
+		command.type === "add_transition" ||
+		command.type === "remove_transition"
+	) {
+		const target = { editor, where: command.where, clipId: command.elementId };
+		const outcome =
+			command.type === "add_transition"
+				? applyTransition({
+						...target,
+						transitionId: command.transitionId,
+						durationSeconds: command.durationSeconds,
+					})
+				: removeTransition(target);
+		if (!outcome.ok) throw new Error(outcome.message);
+		return { message: outcome.message };
+	}
+
+	if (command.type === "close_gaps") {
+		const track = getDisplayTracks({ tracks: scene.tracks }).find(
+			({ id }) => id === command.trackId,
+		);
+		if (!track) throw new Error("Track not found");
+		let cursor = 0;
+		const updates = [...track.elements]
+			.sort((a, b) => a.startTime - b.startTime)
+			.map((element) => {
+				const startTime = roundMediaTime({ time: cursor });
+				cursor += element.duration;
+				return {
+					trackId: track.id,
+					elementId: element.id,
+					patch: { startTime },
+				};
+			});
+		editor.timeline.updateElements({ updates });
+		return {
+			trackId: track.id,
+			endSeconds: seconds(roundMediaTime({ time: cursor })),
+		};
 	}
 
 	if (command.type === "add_media") {
@@ -192,5 +388,52 @@ export function executeEditingCommand({
 		case "delete":
 			editor.timeline.deleteElements({ elements });
 			return ref;
+		case "set_params": {
+			const definitions =
+				element.type === "effect"
+					? findEffect(element.effectType).params
+					: getElementParams({ element });
+			const params = validateParams({ definitions, params: command.params });
+			editor.timeline.updateElements({
+				updates: [{ ...ref, patch: { params } }],
+			});
+			return ref;
+		}
+		case "trim": {
+			const start = element.startTime;
+			const end = roundMediaTime({
+				time: element.startTime + element.duration,
+			});
+			const from =
+				command.fromSeconds === undefined
+					? start
+					: mediaTimeFromSeconds({ seconds: command.fromSeconds });
+			const to =
+				command.toSeconds === undefined
+					? end
+					: mediaTimeFromSeconds({ seconds: command.toSeconds });
+			if (from < start || to > end || from >= to || (from === start && to === end)) {
+				throw new Error(
+					`Trim range must be inside the element (${seconds(start)}s to ${seconds(end)}s)`,
+				);
+			}
+			let current = ref;
+			if (from > start) {
+				const [right] = editor.timeline.splitElements({
+					elements: [current],
+					splitTime: from,
+					retainSide: "right",
+				});
+				current = right ?? current;
+			}
+			if (to < end) {
+				editor.timeline.splitElements({
+					elements: [current],
+					splitTime: to,
+					retainSide: "left",
+				});
+			}
+			return current;
+		}
 	}
 }

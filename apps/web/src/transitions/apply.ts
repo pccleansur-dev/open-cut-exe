@@ -92,15 +92,18 @@ function pickBoundary({
 	editor,
 	clips,
 	where,
+	clipId,
 }: {
 	editor: EditorCore;
 	clips: ClipElement[];
 	where: TransitionWhere;
+	clipId?: string;
 }): { boundary: Boundary | null; reason: string } {
 	const boundaries = getBoundaries({ clips });
-	const selected = editor.selection
-		.getSelectedElements()
-		.map(({ elementId }) => elementId);
+	// Con un clip indicado (la API) no se mira la selección de la pantalla.
+	const selected = clipId
+		? [clipId]
+		: editor.selection.getSelectedElements().map(({ elementId }) => elementId);
 	const selectedClip = clips.find((clip) => selected.includes(clip.id));
 
 	if (selectedClip) {
@@ -250,11 +253,13 @@ export function applyTransition({
 	transitionId,
 	durationSeconds,
 	where,
+	clipId,
 }: {
 	editor: EditorCore;
 	transitionId: string;
 	durationSeconds: number;
 	where: TransitionWhere;
+	clipId?: string;
 }): TransitionResult {
 	const definition = getTransition(transitionId);
 	if (!definition) return { ok: false, message: "Transición desconocida" };
@@ -264,7 +269,10 @@ export function applyTransition({
 		return { ok: false, message: "Primero agrega clips a la pista principal" };
 	}
 
-	const { boundary, reason } = pickBoundary({ editor, clips, where });
+	if (clipId && !clips.some((clip) => clip.id === clipId)) {
+		return { ok: false, message: "El clip no está en la pista principal" };
+	}
+	const { boundary, reason } = pickBoundary({ editor, clips, where, clipId });
 	if (!boundary) {
 		return {
 			ok: false,
@@ -355,13 +363,18 @@ export function applyTransition({
 export function removeTransition({
 	editor,
 	where,
+	clipId,
 }: {
 	editor: EditorCore;
 	where: TransitionWhere;
+	clipId?: string;
 }): TransitionResult {
 	const clips = getClips({ editor });
 	if (clips.length === 0) return { ok: false, message: "No hay clips" };
-	const { boundary, reason } = pickBoundary({ editor, clips, where });
+	if (clipId && !clips.some((clip) => clip.id === clipId)) {
+		return { ok: false, message: "El clip no está en la pista principal" };
+	}
+	const { boundary, reason } = pickBoundary({ editor, clips, where, clipId });
 	if (!boundary) return { ok: false, message: "No hay corte seleccionado" };
 
 	const mainTrackId = editor.scenes.getActiveScene().tracks.main.id;

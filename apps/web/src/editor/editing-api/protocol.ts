@@ -9,14 +9,22 @@ const text = z
 const scene = { sceneId: id };
 const clip = { ...scene, trackId: id, elementId: id };
 
-export const editingCommand = z.discriminatedUnion("type", [
-	z.strictObject({ type: z.literal("inspect") }),
+const params = z.record(
+	z.string().max(64),
+	z.union([z.number(), z.string().max(4000), z.boolean()]),
+);
+const transitionEdge = z.enum(["start", "end"]);
+
+// Órdenes que modifican el proyecto: las únicas que pueden ir dentro de un `batch`.
+const operations = [
 	z.strictObject({
 		type: z.literal("add_text"),
 		...scene,
 		text,
 		startSeconds: seconds,
 		durationSeconds: seconds.positive().optional(),
+		template: id.optional(),
+		params: params.optional(),
 	}),
 	z.strictObject({
 		type: z.literal("add_media"),
@@ -38,6 +46,49 @@ export const editingCommand = z.discriminatedUnion("type", [
 		keep: z.enum(["both", "left", "right"]).default("both"),
 	}),
 	z.strictObject({ type: z.literal("delete"), ...clip }),
+	z.strictObject({
+		type: z.literal("trim"),
+		...clip,
+		fromSeconds: seconds.optional(),
+		toSeconds: seconds.optional(),
+	}),
+	z.strictObject({ type: z.literal("close_gaps"), ...scene, trackId: id }),
+	z.strictObject({ type: z.literal("set_params"), ...clip, params }),
+	z.strictObject({
+		type: z.literal("add_effect"),
+		...scene,
+		effectType: id,
+		startSeconds: seconds,
+		durationSeconds: seconds.positive(),
+		params: params.optional(),
+	}),
+	z.strictObject({
+		type: z.literal("add_transition"),
+		...scene,
+		elementId: id,
+		where: transitionEdge,
+		transitionId: id,
+		durationSeconds: z.number().min(0.1).max(5).default(0.5),
+	}),
+	z.strictObject({
+		type: z.literal("remove_transition"),
+		...scene,
+		elementId: id,
+		where: transitionEdge,
+	}),
+] as const;
+
+const operation = z.discriminatedUnion("type", [...operations]);
+export type EditingOperation = z.infer<typeof operation>;
+
+export const editingCommand = z.discriminatedUnion("type", [
+	z.strictObject({ type: z.literal("inspect") }),
+	z.strictObject({ type: z.literal("catalog") }),
+	z.strictObject({
+		type: z.literal("batch"),
+		commands: z.array(operation).min(1).max(50),
+	}),
+	...operations,
 ]);
 
 export type EditingCommand = z.infer<typeof editingCommand>;

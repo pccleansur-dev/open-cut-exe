@@ -78,6 +78,8 @@ Los tiempos se expresan en segundos. `inspect` devuelve los identificadores de l
 | `split` | `sceneId`, `trackId`, `elementId`, `atSeconds` (tiempo en la línea de tiempo) y `keep` opcional. Usá `left` o `right` para recortar y `both` (por defecto) para conservar ambas partes. |
 | `delete` | `sceneId`, `trackId`, `elementId`. |
 
+Además hay `catalog`, `trim`, `close_gaps`, `set_params`, `add_effect`, `add_transition`, `remove_transition` y `batch` (todo o nada); `add_text` admite `template` y `params`. El detalle de campos está en `apps/web/src/ai/instructions.ts`.
+
 Cada petición requiere `Authorization: Bearer <token>`. `GET /api/editing` lista las sesiones. `POST /api/editing` con `action: "submit"` encola un comando. Consultá `GET /api/editing?commandId=<UUID>` hasta ver un estado final. Se admite un comando en curso por sesión.
 
 `succeeded` confirma que la pestaña aplicó el comando en memoria. A continuación, el editor guarda mediante su autoguardado habitual. Los estados `failed`, `expired` y `unknown` traen un mensaje en `error`. Si recibís `unknown`, volvé a inspeccionar la línea de tiempo antes de repetir la edición. Podés reenviar la misma solicitud con el mismo `commandId` durante la ventana de retención de dos minutos para consultar el resultado sin ejecutarla de nuevo. Las sesiones y los resultados viven en memoria de una sola instancia del servidor. La creación de proyectos, la carga de archivos y la exportación se hacen desde la interfaz web.

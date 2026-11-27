@@ -172,7 +172,8 @@ export const TEXT_TEMPLATES: TextTemplate[] = [
 	},
 ];
 
-export function insertTextTemplate({
+/** Arma el elemento de una plantilla sin insertarlo. */
+export function buildTextTemplateElement({
 	editor,
 	template,
 	startSeconds,
@@ -218,8 +219,14 @@ export function insertTextTemplate({
 		ctx: { canvasWidth: canvasSize.width, canvasHeight: canvasSize.height },
 	});
 
-	editor.timeline.insertElement({
-		element: { ...element, ...(animations && { animations }) },
+	return { ...element, ...(animations && { animations }) };
+}
+
+export function insertTextTemplate(
+	options: Parameters<typeof buildTextTemplateElement>[0],
+) {
+	options.editor.timeline.insertElement({
+		element: buildTextTemplateElement(options),
 		placement: { mode: "auto" },
 	});
 }
