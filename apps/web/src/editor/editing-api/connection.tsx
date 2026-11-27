@@ -133,8 +133,14 @@ function Connection({
 				const payload = pollResponse.parse(await response.json());
 				if (signal.aborted) return;
 				if (response.status >= 500) throw new Error(payload.error);
+				// Al recargar, la sesión anterior tarda unos segundos en vencer: se reintenta.
+				if (response.status === 409) {
+					setStatus("Este proyecto está conectado en otra pestaña. Reintentando…");
+					ticker.after(3000, poll);
+					return;
+				}
 				if (!response.ok) {
-					setStatus(payload.error ?? "Could not connect to the editing API");
+					setStatus(payload.error ?? "No se pudo conectar con la IA");
 					setConnection(null);
 					return;
 				}
