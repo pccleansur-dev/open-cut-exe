@@ -2,6 +2,12 @@
 
 `/api/editing` controla un proyecto abierto en el editor web. Los comandos usan la misma línea de tiempo, historial y autoguardado que la interfaz. Mantené abierta la pestaña del proyecto mientras usás la API.
 
+## Web publicada con usuarios
+
+Cuando hay usuarios configurados (`OPENCUT_AUTH_USERS`) no se usa `OPENCUT_EDITING_API_TOKEN`: cada usuario genera su propio token con **Conectar mi IA** en la pantalla de proyectos, copia las instrucciones para su IA y abre el proyecto; la pestaña se conecta sola. Cada token ve solo las sesiones de su dueño. Los tokens (solo su hash) se guardan en `OPENCUT_DATA_DIR`.
+
+Lo que sigue describe el modo local, sin usuarios.
+
 ## Conectar un proyecto
 
 1. Generá un token aleatorio, por ejemplo con `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. Configuralo en el entorno del servidor como `OPENCUT_EDITING_API_TOKEN`. La API se habilita con un token de 32 a 128 caracteres ASCII entre letras, números, guiones y guiones bajos.

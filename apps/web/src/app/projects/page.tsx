@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { TemplatePickerButton } from "@/project/components/template-picker";
 import { UpdateButton } from "@/components/desktop/update-button";
 import { LogoutButton } from "@/components/session/logout-button";
+import { ConnectAiButton } from "@/components/session/connect-ai-button";
 import {
 	BACKUP_EXTENSION,
 	importProjectBackup,
@@ -192,6 +193,7 @@ function ProjectsHeader() {
 				<div className="flex items-center gap-3 md:gap-4">
 					<SearchBar className="hidden md:block" />
 					<NewProjectButton />
+					<ConnectAiButton />
 					<LogoutButton />
 				</div>
 			</div>

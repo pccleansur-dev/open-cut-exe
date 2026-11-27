@@ -20,8 +20,9 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-	// Quedan abiertas solo la pantalla de entrada, su API, el chequeo de salud y los estáticos de Next.
+	// Quedan abiertas la pantalla de entrada, su API, el chequeo de salud y los estáticos de Next.
+	// /api/editing verifica por sí misma el token de la IA o la sesión del navegador.
 	matcher: [
-		"/((?!login$|api/session$|api/health$|_next/static|_next/image|favicon.ico$).*)",
+		"/((?!login$|api/session$|api/editing$|api/health$|_next/static|_next/image|favicon.ico$).*)",
 	],
 };

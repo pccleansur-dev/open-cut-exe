@@ -9,17 +9,70 @@ import { MAX_REQUEST_BYTES, pollResponse, type Completion } from "./protocol";
 
 const endpoint = "/api/editing";
 
-export function EditingApiConnection({ projectId }: { projectId: string }) {
-	const enabled = useSearchParams().get("editing-api") === "1";
-	return enabled ? <Connection key={projectId} projectId={projectId} /> : null;
+// Los navegadores frenan los temporizadores de pestañas ocultas, y el editor queda oculto
+// justo cuando se trabaja en la ventana de la IA. Un temporizador en un worker no se frena.
+function createTicker() {
+	const url = URL.createObjectURL(
+		new Blob(["onmessage=(e)=>setTimeout(()=>postMessage(0),e.data)"], {
+			type: "text/javascript",
+		}),
+	);
+	const worker = new Worker(url);
+	URL.revokeObjectURL(url);
+	return {
+		after(ms: number, run: () => void) {
+			worker.onmessage = run;
+			worker.postMessage(ms);
+		},
+		stop: () => worker.terminate(),
+	};
 }
 
-function Connection({ projectId }: { projectId: string }) {
+/**
+ * Con usuarios (web): se conecta solo si la persona generó su token de IA.
+ * En modo local: con `?editing-api=1` y el token del servidor pegado a mano.
+ */
+export function EditingApiConnection({ projectId }: { projectId: string }) {
+	const isManual = useSearchParams().get("editing-api") === "1";
+	const [mode, setMode] = useState<"auto" | "manual" | null>(null);
+
+	useEffect(() => {
+		let isActive = true;
+		fetch("/api/ai-token")
+			.then(async (response) => {
+				if (!response.ok) return isManual ? "manual" : null;
+				const body = (await response.json()) as { createdAt: string | null };
+				return body.createdAt ? "auto" : null;
+			})
+			.then((next) => {
+				if (isActive) setMode(next as "auto" | "manual" | null);
+			})
+			.catch(() => {});
+		return () => {
+			isActive = false;
+		};
+	}, [isManual]);
+
+	return mode ? (
+		<Connection key={projectId} projectId={projectId} isAuto={mode === "auto"} />
+	) : null;
+}
+
+function Connection({
+	projectId,
+	isAuto,
+}: {
+	projectId: string;
+	isAuto: boolean;
+}) {
 	const editor = useEditor();
+	// token null: la pestaña se identifica con la sesión iniciada.
 	const [connection, setConnection] = useState<{
-		token: string;
+		token: string | null;
 		sessionId: string;
-	} | null>(null);
+	} | null>(() =>
+		isAuto ? { token: null, sessionId: crypto.randomUUID() } : null,
+	);
 	const [status, setStatus] = useState("");
 
 	useEffect(() => {
@@ -27,11 +80,12 @@ function Connection({ projectId }: { projectId: string }) {
 		const { token, sessionId } = connection;
 		const controller = new AbortController();
 		const { signal } = controller;
-		const headers = {
-			Authorization: `Bearer ${token}`,
+		const headers: Record<string, string> = {
 			"Content-Type": "application/json",
 		};
-		let timer: ReturnType<typeof setTimeout>;
+		if (token) headers.Authorization = `Bearer ${token}`;
+		const credentials: RequestCredentials = token ? "omit" : "same-origin";
+		const ticker = createTicker();
 		let completed: { commandId: string; completion: Completion } | undefined;
 
 		async function poll() {
@@ -39,7 +93,7 @@ function Connection({ projectId }: { projectId: string }) {
 				const response = await fetch(endpoint, {
 					method: "POST",
 					headers,
-					credentials: "omit",
+					credentials,
 					redirect: "error",
 					signal,
 					body: JSON.stringify({
@@ -58,7 +112,7 @@ function Connection({ projectId }: { projectId: string }) {
 					return;
 				}
 
-				setStatus("Editing API connected");
+				setStatus("Tu IA puede editar este proyecto");
 				completed = undefined;
 				if (payload.delivery) {
 					const { commandId, command } = payload.delivery;
@@ -95,22 +149,22 @@ function Connection({ projectId }: { projectId: string }) {
 					completed = { commandId, completion };
 				}
 
-				timer = setTimeout(poll, completed ? 0 : 1000);
+				ticker.after(completed ? 0 : 1000, poll);
 			} catch {
 				if (signal.aborted) return;
-				setStatus("Editing API reconnecting…");
-				timer = setTimeout(poll, 2000);
+				setStatus("Reconectando con la IA…");
+				ticker.after(2000, poll);
 			}
 		}
 
 		void poll();
 		return () => {
 			controller.abort();
-			clearTimeout(timer);
+			ticker.stop();
 			void fetch(endpoint, {
 				method: "POST",
 				headers,
-				credentials: "omit",
+				credentials,
 				redirect: "error",
 				keepalive: true,
 				body: JSON.stringify({ action: "disconnect", sessionId, projectId }),
@@ -134,10 +188,21 @@ function Connection({ projectId }: { projectId: string }) {
 					size="sm"
 					onClick={() => {
 						setConnection(null);
-						setStatus("Editing API disconnected");
+						setStatus("IA desconectada");
 					}}
 				>
-					Disconnect
+					Desconectar IA
+				</Button>
+			) : isAuto ? (
+				<Button
+					variant="outline"
+					size="sm"
+					onClick={() => {
+						setStatus("");
+						setConnection({ token: null, sessionId: crypto.randomUUID() });
+					}}
+				>
+					Conectar IA
 				</Button>
 			) : (
 				<form onSubmit={connect} className="flex items-center gap-2">

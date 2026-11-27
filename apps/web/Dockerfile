@@ -59,6 +59,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/static ./apps/web/
 
 RUN chown nextjs:nodejs apps
 
+# Tokens de IA (montar un volumen persistente en /data).
+RUN mkdir /data && chown nextjs:nodejs /data
+ENV OPENCUT_DATA_DIR=/data
+
 # Publicado en internet: exige iniciar sesión aunque falte la configuración de usuarios.
 ENV OPENCUT_AUTH_REQUIRED=1
 

@@ -1,5 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { findAiTokenOwner } from "@/ai/token-store";
+import { isAuthEnabled, readSession, SESSION_COOKIE } from "@/auth/access";
 import {
 	editingRequest,
 	MAX_REQUEST_BYTES,
@@ -14,6 +16,7 @@ const SESSION_TIMEOUT = 20_000;
 const COMMAND_TIMEOUT = 20_000;
 const RESULT_RETENTION = 120_000;
 const MAX_SESSIONS = 16;
+const MAX_SESSIONS_PER_OWNER = 4;
 const MAX_COMMANDS = 128;
 
 type CommandState =
@@ -21,8 +24,14 @@ type CommandState =
 	| { status: "expired" | "unknown"; error: string }
 	| Completion;
 
-type Session = { projectId: string; expiresAt: number; commandId?: string };
+type Session = {
+	owner: string;
+	projectId: string;
+	expiresAt: number;
+	commandId?: string;
+};
 type Job = {
+	owner: string;
 	sessionId: string;
 	command: Delivery["command"];
 	state: CommandState;
@@ -43,20 +52,50 @@ function failure({ error, status }: { error: string; status: number }) {
 	return reply({ body: { error }, status });
 }
 
-function authorize(request: Request) {
+type Caller = { owner: string; isAi: boolean; isBrowser: boolean };
+
+/**
+ * Con usuarios configurados: la IA entra con su token (envía órdenes y consulta) y la pestaña
+ * del editor con la sesión del navegador (las recibe). Cada quien ve solo lo suyo.
+ * Sin usuarios (modo local): un único token en OPENCUT_EDITING_API_TOKEN hace ambas cosas.
+ */
+async function authorize(request: Request): Promise<Caller | Response> {
+	const authorization = request.headers.get("authorization") ?? "";
+	if (isAuthEnabled()) {
+		if (authorization) {
+			const owner = await findAiTokenOwner({
+				token: authorization.replace(/^Bearer /, ""),
+			});
+			return owner
+				? { owner, isAi: true, isBrowser: false }
+				: failure({ error: "Invalid editing API token", status: 401 });
+		}
+		const cookie = request.headers
+			.get("cookie")
+			?.split(/;s*/)
+			.find((part) => part.startsWith(`${SESSION_COOKIE}=`));
+		const owner = readSession({
+			token: cookie?.slice(SESSION_COOKIE.length + 1),
+		});
+		return owner
+			? { owner, isAi: false, isBrowser: true }
+			: failure({ error: "Missing editing API token", status: 401 });
+	}
+
 	const token = process.env.OPENCUT_EDITING_API_TOKEN;
 	if (!token || !/^[A-Za-z0-9_-]{32,128}$/.test(token)) {
 		return failure({ error: "Editing API is disabled", status: 404 });
 	}
 
 	const expected = Buffer.from(`Bearer ${token}`);
-	const provided = Buffer.from(request.headers.get("authorization") ?? "");
+	const provided = Buffer.from(authorization);
 	if (
 		provided.length !== expected.length ||
 		!timingSafeEqual(provided, expected)
 	) {
 		return failure({ error: "Invalid editing API token", status: 401 });
 	}
+	return { owner: "local", isAi: true, isBrowser: true };
 }
 
 function expireJob({ job, now }: { job: Job; now: number }) {
@@ -104,26 +143,26 @@ function commandResponse({ commandId, job }: { commandId: string; job: Job }) {
 	return { commandId, ...job.state };
 }
 
-export function GET(request: Request) {
-	const denied = authorize(request);
-	if (denied) return denied;
+export async function GET(request: Request) {
+	const caller = await authorize(request);
+	if (caller instanceof Response) return caller;
+	if (!caller.isAi) return failure({ error: "Token required", status: 403 });
 
 	prune(Date.now());
 
 	const commandId = new URL(request.url).searchParams.get("commandId");
 	if (commandId !== null) {
 		const job = jobs.get(commandId);
-		return job
+		return job && job.owner === caller.owner
 			? reply({ body: commandResponse({ commandId, job }) })
 			: failure({ error: "Command not found", status: 404 });
 	}
 
 	return reply({
 		body: {
-			sessions: Array.from(sessions, ([sessionId, { projectId }]) => ({
-				sessionId,
-				projectId,
-			})),
+			sessions: Array.from(sessions)
+				.filter(([, session]) => session.owner === caller.owner)
+				.map(([sessionId, { projectId }]) => ({ sessionId, projectId })),
 		},
 	});
 }
@@ -159,8 +198,12 @@ async function readJson(request: Request) {
 }
 
 export async function POST(request: Request) {
-	const denied = authorize(request);
-	if (denied) return denied;
+	const caller = await authorize(request);
+	if (caller instanceof Response) return caller;
+	// Exigir JSON obliga a una consulta previa (CORS) a cualquier otro sitio que lo intente.
+	if (!request.headers.get("content-type")?.startsWith("application/json")) {
+		return failure({ error: "Expected application/json", status: 415 });
+	}
 
 	const body = await readJson(request);
 	if (body.error) return body.error;
@@ -175,13 +218,21 @@ export async function POST(request: Request) {
 	const now = Date.now();
 	prune(now);
 	const message = parsed.data;
-	const existingSession = sessions.get(message.sessionId);
+	if (message.action === "submit" ? !caller.isAi : !caller.isBrowser) {
+		return failure({ error: "Action not allowed", status: 403 });
+	}
+	const found = sessions.get(message.sessionId);
+	if (found && found.owner !== caller.owner) {
+		return failure({ error: "Session not found", status: 404 });
+	}
+	const existingSession = found;
 
 	if (message.action === "submit") {
 		const { commandId, command, sessionId } = message;
 		const existingJob = jobs.get(commandId);
 		if (existingJob) {
 			if (
+				existingJob.owner !== caller.owner ||
 				existingJob.sessionId !== sessionId ||
 				JSON.stringify(existingJob.command) !== JSON.stringify(command)
 			) {
@@ -202,6 +253,7 @@ export async function POST(request: Request) {
 		}
 
 		const job: Job = {
+			owner: caller.owner,
 			sessionId,
 			command,
 			state: { status: "queued" },
@@ -231,7 +283,8 @@ export async function POST(request: Request) {
 	if (!existingSession) {
 		if (
 			Array.from(sessions.values()).some(
-				({ projectId }) => projectId === message.projectId,
+				({ owner, projectId }) =>
+					owner === caller.owner && projectId === message.projectId,
 			)
 		) {
 			return failure({
@@ -239,11 +292,15 @@ export async function POST(request: Request) {
 				status: 409,
 			});
 		}
-		if (sessions.size >= MAX_SESSIONS) {
+		const owned = Array.from(sessions.values()).filter(
+			({ owner }) => owner === caller.owner,
+		).length;
+		if (sessions.size >= MAX_SESSIONS || owned >= MAX_SESSIONS_PER_OWNER) {
 			return failure({ error: "Session capacity reached", status: 503 });
 		}
 	}
 	const session = existingSession ?? {
+		owner: caller.owner,
 		projectId: message.projectId,
 		expiresAt: 0,
 	};

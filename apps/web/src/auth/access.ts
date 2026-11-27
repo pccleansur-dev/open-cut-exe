@@ -33,6 +33,16 @@ export function isAuthEnabled(env: Env = process.env): boolean {
 	);
 }
 
+export function hasUser({
+	username,
+	env = process.env,
+}: {
+	username: string;
+	env?: Env;
+}): boolean {
+	return readConfig(env).users.has(username);
+}
+
 function derive({ password, salt }: { password: string; salt: string }) {
 	return new Promise<Buffer>((resolve, reject) => {
 		scrypt(password, Buffer.from(salt, "hex"), 64, (error, key) =>
