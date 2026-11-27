@@ -98,6 +98,44 @@ const operations = [
 			.min(1)
 			.max(200),
 	}),
+	z.strictObject({
+		type: z.literal("add_sticker"),
+		...scene,
+		stickerId: id,
+		startSeconds: seconds,
+		durationSeconds: seconds.positive().optional(),
+		params: params.optional(),
+	}),
+	z.strictObject({
+		type: z.literal("add_animation"),
+		...clip,
+		animationId: id,
+		side: z.enum(["in", "out", "both"]).default("in"),
+		durationSeconds: z.number().min(0.1).max(5).default(0.4),
+	}),
+	z.strictObject({ type: z.literal("remove_animation"), ...clip }),
+	z.strictObject({
+		type: z.literal("set_keyframes"),
+		...clip,
+		property: z.enum([
+			"transform.positionX",
+			"transform.positionY",
+			"transform.scaleX",
+			"transform.scaleY",
+			"transform.rotate",
+			"opacity",
+			"volume",
+		]),
+		keyframes: z
+			.array(z.strictObject({ atSeconds: seconds, value: z.number() }))
+			.min(1)
+			.max(100),
+	}),
+	z.strictObject({
+		type: z.literal("set_speed"),
+		...clip,
+		rate: z.number().min(0.1).max(5),
+	}),
 ] as const;
 
 // Órdenes que tardan (escuchar o mirar el video): no cambian nada y van solas.

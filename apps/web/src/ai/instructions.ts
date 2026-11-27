@@ -49,6 +49,22 @@ Comandos (tiempos en segundos):
 - {"type":"batch","commands":[...]}: hasta 50 órdenes de modificación juntas, todo o nada.
   Usá identificadores ya conocidos: no podés referirte a algo creado en el mismo batch.
 
+Stickers y movimiento (los identificadores salen de catalog):
+- {"type":"add_sticker","sceneId","stickerId","startSeconds","durationSeconds" (opcional),
+  "params" (opcional)}: emojis, carteles, figuras y banderas. Posición y tamaño con
+  "transform.positionX", "transform.positionY", "transform.scaleX" y "transform.scaleY"
+  (en píxeles; 0,0 es el centro del lienzo).
+- {"type":"add_animation","sceneId","trackId","elementId","animationId",
+  "side": "in" | "out" | "both", "durationSeconds" (opcional, 0.4)}: entrada o salida para
+  textos, stickers, imágenes o videos.
+- {"type":"remove_animation","sceneId","trackId","elementId"}
+- {"type":"set_keyframes","sceneId","trackId","elementId","property",
+  "keyframes":[{"atSeconds","value"}]}: movimiento a medida. "atSeconds" cuenta desde el inicio
+  del elemento. Propiedades: transform.positionX/Y, transform.scaleX/Y, transform.rotate,
+  opacity y volume (dB). Para un acercamiento lento: keyframes en scaleX y en scaleY.
+- {"type":"set_speed","sceneId","trackId","elementId","rate"}: 0.1 a 5 (0.5 es cámara lenta),
+  solo video y audio. Corre lo que sigue en la misma pista, no en las otras.
+
 Para escuchar y mirar el video (van solas, no dentro de batch):
 - {"type":"transcribe","sceneId","language" (opcional, ej. "es"),"model" (opcional,
   "small" por defecto, "tiny" es más rápido y menos preciso)}: devuelve "segments" con texto y

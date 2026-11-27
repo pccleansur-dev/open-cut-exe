@@ -43,11 +43,16 @@ const LEGACY_SHAPE_PRESETS: Record<string, ShapeGraphicPreset> = {
 
 function getShapePresets(): ShapeGraphicPreset[] {
 	registerDefaultGraphics();
-	return graphicsRegistry.getAll().map((definition) => ({
-		shapeKey: definition.id,
-		name: definition.name,
-		definitionId: definition.id,
-	}));
+	return [
+		...graphicsRegistry.getAll().map((definition) => ({
+			shapeKey: definition.id,
+			name: definition.name,
+			definitionId: definition.id,
+		})),
+		LEGACY_SHAPE_PRESETS.triangle,
+		LEGACY_SHAPE_PRESETS.diamond,
+		LEGACY_SHAPE_PRESETS.hexagon,
+	];
 }
 
 function getShapePreset({

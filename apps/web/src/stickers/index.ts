@@ -1,7 +1,10 @@
 import {
 	STICKER_CATEGORIES,
 } from "@/stickers/categories";
-import { STICKER_INTRINSIC_SIZE_FALLBACK } from "@/stickers/intrinsic-size";
+import {
+	knownStickerSize,
+	STICKER_INTRINSIC_SIZE_FALLBACK,
+} from "@/stickers/intrinsic-size";
 import type { StickerCategory } from "@/stickers/types";
 import { stickersRegistry } from "./registry";
 import { resolveStickerId } from "./resolver";
@@ -290,6 +293,8 @@ export async function resolveStickerIntrinsicSize({
 }: {
 	stickerId: string;
 }): Promise<{ width: number; height: number }> {
+	const known = knownStickerSize(stickerId);
+	if (known) return known;
 	const url = resolveStickerId({ stickerId });
 	return new Promise((resolve) => {
 		const img = new Image();

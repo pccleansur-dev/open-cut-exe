@@ -1,6 +1,20 @@
 import { InsertElementCommand } from "@/commands/timeline/element/insert-element";
 import type { EditorCore } from "@/core";
+import {
+	cloneAnimationsPlain,
+	stripWindowKeys,
+} from "@/animation/window-keys";
 import { effectsRegistry } from "@/effects";
+import { buildConstantRetime } from "@/retime";
+import { knownStickerSize } from "@/stickers/intrinsic-size";
+import { EMOJIS } from "@/stickers/providers/emojis";
+import { LABELS } from "@/stickers/providers/labels";
+import { parseShapeStickerId } from "@/stickers/providers/shapes";
+import {
+	buildTextAnimations,
+	TEXT_ANIM_PREFIX,
+	TEXT_ANIMATIONS,
+} from "@/text/animations";
 import { insertCaptionChunksAsTextTrack } from "@/subtitles/insert";
 import type { ParamDefinition } from "@/params";
 import { elementParamRegistry, getElementParams } from "@/params/registry";
@@ -11,6 +25,8 @@ import { toElementDurationTicks } from "@/timeline/creation";
 import {
 	buildEffectElement,
 	buildElementFromMedia,
+	buildGraphicElement,
+	buildStickerElement,
 	buildTextElement,
 } from "@/timeline/element-utils";
 import { buildMoveGroup, resolveGroupMove } from "@/timeline/group-move";
@@ -86,6 +102,21 @@ function catalog(): EditingResult {
 			name,
 			defaultSeconds: seconds,
 		})),
+		animations: TEXT_ANIMATIONS.map(({ id, name }) => ({ id, name })),
+		stickers: {
+			emojis: EMOJIS.map(({ value, name }) => `emojis:${value} ${name}`),
+			labels: LABELS.map(({ value, name }) => `labels:${value} ${name}`),
+			shapes: [
+				"rectangle",
+				"ellipse",
+				"polygon",
+				"star",
+				"triangle",
+				"diamond",
+				"hexagon",
+			].map((shape) => `shapes:${shape}`),
+			flags: "flags:XX, con el código de país en mayúsculas (flags:AR)",
+		},
 		elementParams: Object.fromEntries(
 			(["video", "image", "text", "sticker", "graphic", "audio"] as const).map(
 				(type) => [type, describeParams(elementParamRegistry.get(type))],
@@ -178,6 +209,41 @@ function cutRanges({
 		removedRanges: ordered.length,
 		durationSeconds: seconds(editor.timeline.getTotalDuration()),
 	};
+}
+
+/** Arma una figura o un sticker a partir de su identificador del catálogo. */
+function buildSticker({
+	stickerId,
+	startTime,
+}: {
+	stickerId: string;
+	startTime: MediaTime;
+}): CreateTimelineElement {
+	if (stickerId.startsWith("shapes:")) {
+		const preset = parseShapeStickerId({ stickerId });
+		if (!preset) throw new Error("Unknown shape. Use catalog to list them.");
+		return buildGraphicElement({
+			definitionId: preset.definitionId,
+			name: preset.name,
+			startTime,
+			params: preset.params,
+		});
+	}
+	const [provider, value = ""] = stickerId.split(":");
+	const known =
+		(provider === "emojis" && EMOJIS.some((item) => item.value === value)) ||
+		(provider === "labels" && LABELS.some((item) => item.value === value)) ||
+		(provider === "flags" && /^[A-Z]{2}(-[A-Z]{2,3})?$/.test(value));
+	if (!known) throw new Error("Unknown sticker. Use catalog to list them.");
+	const size = knownStickerSize(stickerId);
+	const names = provider === "emojis" ? EMOJIS : LABELS;
+	return buildStickerElement({
+		stickerId,
+		name: names.find((item) => item.value === value)?.name ?? value,
+		startTime,
+		intrinsicWidth: size?.width,
+		intrinsicHeight: size?.height,
+	});
 }
 
 /** Aplica todo o nada: si una orden falla, se deshacen las anteriores. */
@@ -322,6 +388,29 @@ export function executeEditingCommand({
 			element: {
 				...element,
 				params: { ...element.params, ...params },
+			} as CreateTimelineElement,
+		});
+	}
+
+	if (command.type === "add_sticker") {
+		const element = buildSticker({
+			stickerId: command.stickerId,
+			startTime: mediaTimeFromSeconds({ seconds: command.startSeconds }),
+		});
+		const params = validateParams({
+			definitions: elementParamRegistry.get(
+				element.type === "graphic" ? "graphic" : "sticker",
+			),
+			params: command.params ?? {},
+		});
+		return insert({
+			editor,
+			element: {
+				...element,
+				...(command.durationSeconds !== undefined && {
+					duration: mediaTimeFromSeconds({ seconds: command.durationSeconds }),
+				}),
+				params: { ...("params" in element ? element.params : {}), ...params },
 			} as CreateTimelineElement,
 		});
 	}
@@ -490,6 +579,100 @@ export function executeEditingCommand({
 		case "delete":
 			editor.timeline.deleteElements({ elements });
 			return ref;
+		case "add_animation":
+		case "remove_animation": {
+			if (element.type === "audio" || element.type === "effect") {
+				throw new Error("This element cannot be animated");
+			}
+			let animations = element.animations;
+			if (command.type === "add_animation") {
+				if (!TEXT_ANIMATIONS.some((item) => item.id === command.animationId)) {
+					throw new Error("Unknown animation. Use catalog to list them.");
+				}
+				const { canvasSize } = project.settings;
+				animations = buildTextAnimations({
+					source: element.animations,
+					element,
+					animationId: command.animationId,
+					side: command.side,
+					seconds: command.durationSeconds,
+					ctx: {
+						canvasWidth: canvasSize.width,
+						canvasHeight: canvasSize.height,
+					},
+				});
+			} else {
+				const copy = cloneAnimationsPlain(element.animations);
+				for (const side of ["in", "out"] as const) {
+					stripWindowKeys({ animations: copy, prefix: TEXT_ANIM_PREFIX, side });
+				}
+				animations = copy as typeof animations;
+			}
+			editor.timeline.updateElements({
+				updates: [{ ...ref, patch: { animations } as never }],
+			});
+			return ref;
+		}
+		case "set_keyframes": {
+			const definitions = getElementParams({ element });
+			const duration = seconds(element.duration);
+			const keyframes = command.keyframes.map(({ atSeconds, value }) => {
+				validateParams({ definitions, params: { [command.property]: value } });
+				if (atSeconds > duration + 0.001) {
+					throw new Error(`The element lasts ${duration}s`);
+				}
+				return {
+					...ref,
+					propertyPath: command.property,
+					// Tiempo contado desde el inicio del elemento.
+					time: mediaTimeFromSeconds({ seconds: atSeconds }),
+					value,
+					interpolation: "linear" as const,
+				};
+			});
+			editor.timeline.upsertKeyframes({ keyframes });
+			return ref;
+		}
+		case "set_speed": {
+			if (element.type !== "video" && element.type !== "audio") {
+				throw new Error("Speed only applies to video and audio");
+			}
+			const oldDuration = element.duration;
+			const oldEnd = element.startTime + oldDuration;
+			const later = match.track.elements
+				.filter((other) => other.id !== element.id && other.startTime >= oldEnd)
+				.map((other) => ({ id: other.id, startTime: other.startTime }));
+			const wasRipple = editor.command.isRippleEnabled;
+			editor.command.isRippleEnabled = false;
+			try {
+				editor.timeline.updateElementRetime({
+					trackId,
+					elementId,
+					retime:
+						command.rate === 1
+							? undefined
+							: buildConstantRetime({
+									rate: command.rate,
+									maintainPitch: true,
+								}),
+				});
+				const [updated] = editor.timeline.getElementsWithTracks({ elements });
+				const delta = updated.element.duration - oldDuration;
+				// Lo que viene después en la pista se corre para no pisarse ni dejar huecos.
+				editor.timeline.updateElements({
+					updates: later.map((other) => ({
+						trackId,
+						elementId: other.id,
+						patch: {
+							startTime: roundMediaTime({ time: other.startTime + delta }),
+						},
+					})),
+				});
+				return { ...ref, durationSeconds: seconds(updated.element.duration) };
+			} finally {
+				editor.command.isRippleEnabled = wasRipple;
+			}
+		}
 		case "set_params": {
 			const definitions =
 				element.type === "effect"
