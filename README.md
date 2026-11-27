@@ -135,6 +135,8 @@ docker compose up -d
 
 The app will be available at [http://localhost:3100](http://localhost:3100).
 
+To control an open project over HTTP, see the [local editing API](docs/editing-api.md).
+
 ## Contributing
 
 We welcome contributions! While we're actively developing and refactoring certain areas, there are plenty of opportunities to contribute effectively.

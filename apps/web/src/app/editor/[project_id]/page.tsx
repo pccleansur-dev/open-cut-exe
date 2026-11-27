@@ -17,8 +17,9 @@ import { MigrationDialog } from "@/project/components/migration-dialog";
 import { usePanelStore } from "@/editor/panel-store";
 import { usePasteMedia } from "@/media/use-paste-media";
 import { MobileGate } from "@/components/editor/mobile-gate";
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { useEditor } from "@/editor/use-editor";
+import { EditingApiConnection } from "@/editor/editing-api/connection";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,9 @@ export default function Editor() {
 				<div className="bg-background flex h-screen w-screen flex-col overflow-hidden">
 					<DegradedRendererBanner />
 					<EditorHeader />
+					<Suspense fallback={null}>
+						<EditingApiConnection projectId={projectId} />
+					</Suspense>
 					<div className="min-h-0 min-w-0 flex-1">
 						<EditorLayout />
 					</div>
