@@ -47,7 +47,7 @@ export function TransitionsView() {
 	};
 
 	return (
-		<PanelView title="Transitions">
+		<PanelView title="Transiciones">
 			<style>{TRANSITION_PREVIEW_CSS}</style>
 			<div className="flex flex-col gap-4">
 				<p className="text-muted-foreground text-xs leading-relaxed">

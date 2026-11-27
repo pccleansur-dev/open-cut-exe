@@ -1,9 +1,9 @@
 export const STICKER_CATEGORIES = {
-	all: "All",
+	all: "Todos",
 	// v0.4.0
 	// logos: "Logos",
 	emojis: "Emojis",
 	labels: "Stickers",
-	flags: "Flags",
-	shapes: "Shapes",
+	flags: "Banderas",
+	shapes: "Figuras",
 };

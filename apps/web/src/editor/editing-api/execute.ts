@@ -44,6 +44,7 @@ import type {
 	EditingResult,
 } from "./protocol";
 import { mergeRanges, type Range } from "./ranges";
+import { layoutAfterRetime } from "./retime-layout";
 import { validateParams } from "./validate-params";
 
 function seconds(time: MediaTime) {
@@ -638,10 +639,16 @@ export function executeEditingCommand({
 				throw new Error("Speed only applies to video and audio");
 			}
 			const oldDuration = element.duration;
-			const oldEnd = element.startTime + oldDuration;
-			const later = match.track.elements
-				.filter((other) => other.id !== element.id && other.startTime >= oldEnd)
-				.map((other) => ({ id: other.id, startTime: other.startTime }));
+			// Posiciones de todas las pistas antes del cambio.
+			const before = getDisplayTracks({ tracks: scene.tracks }).map((track) => ({
+				id: track.id,
+				elements: track.elements.map((other) => ({
+					id: other.id,
+					start: other.startTime as number,
+					duration: other.duration as number,
+					isMedia: other.type === "video" || other.type === "audio",
+				})),
+			}));
 			const wasRipple = editor.command.isRippleEnabled;
 			editor.command.isRippleEnabled = false;
 			try {
@@ -657,14 +664,20 @@ export function executeEditingCommand({
 								}),
 				});
 				const [updated] = editor.timeline.getElementsWithTracks({ elements });
-				const delta = updated.element.duration - oldDuration;
-				// Lo que viene después en la pista se corre para no pisarse ni dejar huecos.
+				const changes = layoutAfterRetime({
+					tracks: before,
+					changedId: elementId,
+					start: element.startTime,
+					oldDuration,
+					newDuration: updated.element.duration,
+				});
 				editor.timeline.updateElements({
-					updates: later.map((other) => ({
-						trackId,
-						elementId: other.id,
+					updates: changes.map((change) => ({
+						trackId: change.trackId,
+						elementId: change.elementId,
 						patch: {
-							startTime: roundMediaTime({ time: other.startTime + delta }),
+							startTime: roundMediaTime({ time: change.start }),
+							duration: roundMediaTime({ time: change.duration }),
 						},
 					})),
 				});

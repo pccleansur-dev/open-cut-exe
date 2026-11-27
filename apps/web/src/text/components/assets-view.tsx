@@ -58,7 +58,7 @@ export function TextView() {
 	};
 
 	return (
-		<PanelView title="Text">
+		<PanelView title="Texto">
 			<style>{TEXT_PREVIEW_CSS}</style>
 			<div className="flex flex-col gap-5">
 				<div className="flex flex-col gap-2">

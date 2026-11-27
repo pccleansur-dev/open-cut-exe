@@ -62,7 +62,7 @@ export function RenameProjectDialog({
 							onOpenChange(false);
 						}}
 					>
-						Cancel
+						Cancelar
 					</Button>
 					<Button onClick={() => onConfirm(name)}>Rename</Button>
 				</DialogFooter>

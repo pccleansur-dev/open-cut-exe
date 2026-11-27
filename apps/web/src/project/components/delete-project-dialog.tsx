@@ -72,10 +72,10 @@ export function DeleteProjectDialog({
 				</DialogBody>
 				<DialogFooter>
 					<Button variant="outline" onClick={() => onOpenChange(false)}>
-						Cancel
+						Cancelar
 					</Button>
 					<Button variant="destructive" onClick={onConfirm}>
-						Delete project
+						Borrar proyecto
 					</Button>
 				</DialogFooter>
 			</DialogContent>

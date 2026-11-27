@@ -71,7 +71,7 @@ export function ProjectInfoDialog({
 				</DialogBody>
 				<DialogFooter>
 					<Button variant="outline" onClick={() => onOpenChange(false)}>
-						Close
+						Cerrar
 					</Button>
 					<Button onClick={() => onOpenChange(false)}>Done</Button>
 				</DialogFooter>

@@ -63,7 +63,9 @@ Stickers y movimiento (los identificadores salen de catalog):
   del elemento. Propiedades: transform.positionX/Y, transform.scaleX/Y, transform.rotate,
   opacity y volume (dB). Para un acercamiento lento: keyframes en scaleX y en scaleY.
 - {"type":"set_speed","sceneId","trackId","elementId","rate"}: 0.1 a 5 (0.5 es cámara lenta),
-  solo video y audio. Corre lo que sigue en la misma pista, no en las otras.
+  solo video y audio. El resto acompaña: textos, subtítulos, stickers y efectos que estaban
+  sobre el clip se ajustan en proporción, y lo posterior de todas las pistas se corre. El audio
+  de otras pistas que coincide con el clip no cambia de velocidad.
 
 Para escuchar y mirar el video (van solas, no dentro de batch):
 - {"type":"transcribe","sceneId","language" (opcional, ej. "es"),"model" (opcional,

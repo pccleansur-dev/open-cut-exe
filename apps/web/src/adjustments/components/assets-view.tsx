@@ -96,7 +96,7 @@ export function AdjustmentView() {
 	};
 
 	return (
-		<PanelView title="Adjustment">
+		<PanelView title="Ajustes">
 			<div className="flex flex-col gap-4">
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					Elige un look o mueve los deslizadores y pulsa aplicar. Con un clip seleccionado el

@@ -22,19 +22,19 @@ const LEGACY_SHAPE_PRESETS: Record<string, ShapeGraphicPreset> = {
 	circle: { shapeKey: "circle", name: "Circle", definitionId: "ellipse" },
 	triangle: {
 		shapeKey: "triangle",
-		name: "Triangle",
+		name: "Triángulo",
 		definitionId: "polygon",
 		params: { sides: 3 },
 	},
 	hexagon: {
 		shapeKey: "hexagon",
-		name: "Hexagon",
+		name: "Hexágono",
 		definitionId: "polygon",
 		params: { sides: 6 },
 	},
 	diamond: {
 		shapeKey: "diamond",
-		name: "Diamond",
+		name: "Rombo",
 		definitionId: "polygon",
 		params: { sides: 4 },
 	},

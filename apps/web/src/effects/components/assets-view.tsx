@@ -14,7 +14,7 @@ export function EffectsView() {
 	const effects = effectsRegistry.getAll();
 
 	return (
-		<PanelView title="Effects">
+		<PanelView title="Efectos">
 			<div className="flex flex-col gap-5">
 				<QuickEffectsSection />
 				<div className="flex flex-col gap-2">

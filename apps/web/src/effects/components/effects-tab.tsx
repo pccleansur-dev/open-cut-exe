@@ -56,7 +56,7 @@ export function StandaloneEffectTab({
 	return (
 		<div className="flex flex-col h-full">
 			<div className="border-b px-3.5 h-11 shrink-0 flex items-center">
-				<SectionTitle>Effect</SectionTitle>
+				<SectionTitle>Efecto</SectionTitle>
 			</div>
 			<EffectSection
 				effect={effect}
@@ -143,7 +143,7 @@ export function ClipEffectsTab({
 	return (
 		<div className="flex flex-col h-full">
 			<div className="border-b px-3.5 h-11 shrink-0 flex items-center">
-				<SectionTitle>Effects</SectionTitle>
+				<SectionTitle>Efectos</SectionTitle>
 			</div>
 			{effects.length === 0 ? (
 				<EmptyView />
@@ -224,7 +224,7 @@ function EmptyView() {
 				size="sm"
 				onClick={() => setActiveTab("effects")}
 			>
-				Open effects
+				Abrir efectos
 			</Button>
 		</div>
 	);

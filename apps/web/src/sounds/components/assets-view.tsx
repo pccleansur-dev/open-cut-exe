@@ -41,8 +41,8 @@ export function SoundsView() {
 			<Tabs defaultValue="sound-effects" className="flex h-full flex-col">
 				<div className="px-3 pt-4 pb-0">
 					<TabsList>
-						<TabsTrigger value="sound-effects">Sound effects</TabsTrigger>
-						<TabsTrigger value="saved">Saved</TabsTrigger>
+						<TabsTrigger value="sound-effects">Efectos de sonido</TabsTrigger>
+						<TabsTrigger value="saved">Guardados</TabsTrigger>
 					</TabsList>
 				</div>
 				<Separator className="my-4" />
@@ -231,7 +231,7 @@ function SoundEffectsView() {
 		<div className="mt-1 flex h-full flex-col gap-5">
 			<div className="flex items-center gap-3">
 				<Input
-					placeholder="Search sound effects"
+					placeholder="Buscar efectos de sonido"
 					className="w-full"
 					containerClassName="w-full"
 					value={searchQuery}
@@ -256,7 +256,7 @@ function SoundEffectsView() {
 							checked={showCommercialOnly}
 							onCheckedChange={() => toggleCommercialFilter()}
 						>
-							Show only commercially licensed
+							Mostrar solo con licencia comercial
 						</DropdownMenuCheckboxItem>
 						<div className="text-muted-foreground px-2 py-1.5 text-xs">
 							{showCommercialOnly
@@ -411,7 +411,7 @@ function SavedSoundsView() {
 				<div className="flex flex-col gap-2 text-center">
 					<p className="text-lg font-medium">No saved sounds</p>
 					<p className="text-muted-foreground text-sm text-balance">
-						Click the heart icon on any sound to save it here
+						Tocá el corazón de un sonido para guardarlo acá
 					</p>
 				</div>
 			</div>
@@ -432,7 +432,7 @@ function SavedSoundsView() {
 							size="sm"
 							className="text-muted-foreground hover:text-destructive h-auto !opacity-100"
 						>
-							Clear all
+							Borrar todo
 						</Button>
 					</DialogTrigger>
 					<DialogContent>
@@ -445,7 +445,7 @@ function SavedSoundsView() {
 						</DialogHeader>
 						<DialogFooter>
 							<Button variant="text" onClick={() => setShowClearDialog(false)}>
-								Cancel
+								Cancelar
 							</Button>
 							<Button
 								variant="destructive"
@@ -457,7 +457,7 @@ function SavedSoundsView() {
 									setShowClearDialog(false);
 								}}
 							>
-								Clear all sounds
+								Borrar todos los sonidos
 							</Button>
 						</DialogFooter>
 					</DialogContent>
@@ -541,7 +541,7 @@ function AudioItem({ sound, isPlaying, onPlay }: AudioItemProps) {
 					size="icon"
 					className="text-muted-foreground hover:text-foreground w-auto !opacity-100"
 					onClick={handleAddToTimeline}
-					title="Add to timeline"
+					title="Agregar a la línea de tiempo"
 				>
 					<HugeiconsIcon icon={PlusSignIcon} />
 				</Button>
