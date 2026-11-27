@@ -16,6 +16,19 @@ const nextConfig: NextConfig = {
 		removeConsole: process.env.NODE_ENV === "production",
 	},
 	reactStrictMode: true,
+	// Detrás de Cloudflare, quien entra por http:// va a https://: sin eso no se guarda la
+	// sesión y el navegador no habilita lo que necesita el editor.
+	redirects: async () => [
+		{
+			source: "/:path*",
+			has: [
+				{ type: "header", key: "cf-visitor", value: '.*"scheme":"http".*' },
+				{ type: "header", key: "host", value: "(?<domain>.+)" },
+			],
+			destination: "https://:domain/:path*",
+			permanent: false,
+		},
+	],
 	productionBrowserSourceMaps: !isDesktopBuild,
 	output: "standalone",
 	...(isDesktopBuild && {
