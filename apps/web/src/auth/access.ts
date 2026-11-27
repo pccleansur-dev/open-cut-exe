@@ -2,26 +2,25 @@
  * Acceso para usuarios autorizados, sin base de datos ni registro público.
  * Solo para servidor. Variables de entorno:
  * - OPENCUT_AUTH_USERS: `usuario:sal:hash` separados por comas (ver scripts/hash-password.mjs).
+ *   Los administradores salen de ahí; el resto se gestiona desde la app (ver user-store.ts).
  * - OPENCUT_AUTH_SECRET: clave de al menos 32 caracteres para firmar la sesión.
  * - OPENCUT_AUTH_REQUIRED=1: exige login aunque falte configuración (así un error no abre la app).
  */
-import { createHmac, scrypt, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import {
+	derivePassword,
+	type Env,
+	loadActiveUsers,
+	type User,
+} from "@/auth/user-store";
 
 export const SESSION_COOKIE = "opencut_session";
 export const SESSION_SECONDS = 60 * 60 * 24 * 14;
 
-type User = { salt: string; hash: string };
-type Env = Record<string, string | undefined>;
-
-const ENTRY = /^([a-z0-9._@-]{1,64}):([0-9a-f]{32}):([0-9a-f]{128})$/;
 const NO_USER: User = { salt: "0".repeat(32), hash: "0".repeat(128) };
 
 function readConfig(env: Env) {
-	const users = new Map<string, User>();
-	for (const raw of (env.OPENCUT_AUTH_USERS ?? "").split(",")) {
-		const match = ENTRY.exec(raw.trim());
-		if (match) users.set(match[1], { salt: match[2], hash: match[3] });
-	}
+	const users = loadActiveUsers(env);
 	const secret = env.OPENCUT_AUTH_SECRET ?? "";
 	return { users, secret: secret.length >= 32 ? secret : null };
 }
@@ -43,14 +42,6 @@ export function hasUser({
 	return readConfig(env).users.has(username);
 }
 
-function derive({ password, salt }: { password: string; salt: string }) {
-	return new Promise<Buffer>((resolve, reject) => {
-		scrypt(password, Buffer.from(salt, "hex"), 64, (error, key) =>
-			error ? reject(error) : resolve(key),
-		);
-	});
-}
-
 export async function verifyPassword({
 	username,
 	password,
@@ -63,7 +54,7 @@ export async function verifyPassword({
 	const user = readConfig(env).users.get(username);
 	// Se calcula siempre, para no revelar por el tiempo de respuesta qué usuarios existen.
 	const { salt, hash } = user ?? NO_USER;
-	const key = await derive({ password, salt });
+	const key = await derivePassword({ password, salt });
 	return timingSafeEqual(key, Buffer.from(hash, "hex")) && Boolean(user);
 }
 

@@ -9,6 +9,7 @@ import {
 	verifyPassword,
 } from "@/auth/access";
 import { clearFailures, isBlocked, recordFailure } from "@/auth/login-limit";
+import { isAdmin } from "@/auth/user-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +30,11 @@ export function GET(request: NextRequest) {
 	const user = readSession({
 		token: request.cookies.get(SESSION_COOKIE)?.value,
 	});
-	return NextResponse.json({ enabled: isAuthEnabled(), user });
+	return NextResponse.json({
+		enabled: isAuthEnabled(),
+		user,
+		isAdmin: Boolean(user && isAdmin({ username: user })),
+	});
 }
 
 export async function POST(request: NextRequest) {

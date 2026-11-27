@@ -6,15 +6,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { hasUser } from "@/auth/access";
+import { dataDir as folder } from "@/auth/user-store";
 
 type Env = Record<string, string | undefined>;
 type Entry = { hash: string; createdAt: string };
 
 export const TOKEN_PATTERN = /^ocai_[A-Za-z0-9_-]{43}$/;
-
-function folder(env: Env) {
-	return env.OPENCUT_DATA_DIR || join(process.cwd(), ".opencut-data");
-}
 
 function digest(token: string) {
 	return createHash("sha256").update(token).digest("hex");
