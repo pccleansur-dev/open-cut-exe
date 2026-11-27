@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { TemplatePickerButton } from "@/project/components/template-picker";
 import { UpdateButton } from "@/components/desktop/update-button";
+import { LogoutButton } from "@/components/session/logout-button";
 import {
 	BACKUP_EXTENSION,
 	importProjectBackup,
@@ -191,6 +192,7 @@ function ProjectsHeader() {
 				<div className="flex items-center gap-3 md:gap-4">
 					<SearchBar className="hidden md:block" />
 					<NewProjectButton />
+					<LogoutButton />
 				</div>
 			</div>
 			<SearchBar className="block md:hidden mb-4" />

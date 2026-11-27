@@ -1,4 +1,4 @@
-FROM oven/bun:alpine AS base
+FROM oven/bun:1.2.18-alpine AS base
 
 FROM base AS builder
 
@@ -14,6 +14,9 @@ COPY bun.lock bun.lock
 COPY turbo.json turbo.json
 
 COPY apps/web/package.json apps/web/package.json
+# El postinstall copia el WASM propio (efectos nuevos) sobre el paquete instalado.
+COPY scripts/apply-wasm.mjs scripts/apply-wasm.mjs
+COPY vendor/opencut-wasm vendor/opencut-wasm
 RUN bun install
 
 COPY apps/web/ apps/web/
@@ -52,11 +55,16 @@ COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/static ./apps/web/
 
 RUN chown nextjs:nodejs apps
 
+# Publicado en internet: exige iniciar sesión aunque falte la configuración de usuarios.
+ENV OPENCUT_AUTH_REQUIRED=1
+
 USER nextjs
 
 EXPOSE 3000
 
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO /dev/null http://127.0.0.1:3000/api/health || exit 1
 
 CMD ["bun", "apps/web/server.js"]
