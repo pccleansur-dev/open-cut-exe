@@ -310,6 +310,10 @@ export async function POST(request: Request) {
 
 	const commandId = session.commandId;
 	const job = commandId ? jobs.get(commandId) : undefined;
+	// Mientras la pestaña siga avisando que trabaja, una orden larga no vence.
+	if (job?.state.status === "running" && message.running === commandId) {
+		job.expiresAt = now + COMMAND_TIMEOUT;
+	}
 	if (
 		commandId &&
 		job?.state.status === "running" &&

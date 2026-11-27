@@ -49,9 +49,26 @@ Comandos (tiempos en segundos):
 - {"type":"batch","commands":[...]}: hasta 50 órdenes de modificación juntas, todo o nada.
   Usá identificadores ya conocidos: no podés referirte a algo creado en el mismo batch.
 
+Para escuchar y mirar el video (van solas, no dentro de batch):
+- {"type":"transcribe","sceneId","language" (opcional, ej. "es"),"model" (opcional,
+  "small" por defecto, "tiny" es más rápido y menos preciso)}: devuelve "segments" con texto y
+  tiempos de la línea de tiempo, y "silences" (pausas largas). Puede tardar varios minutos,
+  sobre todo la primera vez: seguí consultando el estado.
+- {"type":"frames","sceneId","times":[segundos, hasta 6]}: capturas del video tal como se ve.
+  Cada una viene en "jpegBase64": decodificala a un archivo .jpg y abrilo para verlo.
+
+Para editar según el contenido:
+- {"type":"cut_ranges","sceneId","ranges":[{"fromSeconds","toSeconds"}]}: quita esos tramos en
+  todas las pistas y junta el resto. Pasá todos los tramos en una sola orden, con los tiempos
+  actuales. Después los tiempos cambian: volvé a inspeccionar o transcribir.
+- {"type":"add_captions","sceneId","captions":[{"text","startSeconds","durationSeconds"}]}:
+  subtítulos en una pista nueva. Corregí errores de la transcripción y usá frases cortas.
+  Hacé primero los cortes y después los subtítulos.
+
 Reglas:
 - Si el estado es "unknown" o "expired", inspeccioná de nuevo antes de repetir.
-- No podés ver ni escuchar el video, importar archivos ni exportar. No inventes lo que contiene.
-- Preguntame antes de borrar o de recortar material.
+- No podés importar archivos ni exportar. La transcripción puede tener errores y solo ves las
+  capturas que pedís: no inventes lo que contiene el video.
+- Preguntame antes de borrar o de recortar material; para cortes, mostrame antes la lista.
 `;
 }

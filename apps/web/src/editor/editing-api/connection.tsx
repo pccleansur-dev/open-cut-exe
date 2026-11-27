@@ -4,10 +4,23 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { useEditor } from "@/editor/use-editor";
+import { runAnalysis } from "./analyze";
 import { executeEditingCommand } from "./execute";
 import { MAX_REQUEST_BYTES, pollResponse, type Completion } from "./protocol";
 
 const endpoint = "/api/editing";
+const ANALYSIS_TIMEOUT_MS = 20 * 60 * 1000;
+const CONNECTED = "Tu IA puede editar este proyecto";
+
+function toFailure(error: unknown): Completion {
+	return {
+		status: "failed",
+		error:
+			error instanceof Error
+				? error.message.slice(0, 500)
+				: "Editing command failed",
+	};
+}
 
 // Los navegadores frenan los temporizadores de pestañas ocultas, y el editor queda oculto
 // justo cuando se trabaja en la ventana de la IA. Un temporizador en un worker no se frena.
@@ -87,6 +100,19 @@ function Connection({
 		const credentials: RequestCredentials = token ? "omit" : "same-origin";
 		const ticker = createTicker();
 		let completed: { commandId: string; completion: Completion } | undefined;
+		// Orden larga en curso: se sigue consultando para que no venza.
+		let running: string | undefined;
+
+		function finish(commandId: string, completion: Completion) {
+			const reply = JSON.stringify({ commandId, completion });
+			completed = {
+				commandId,
+				completion:
+					new TextEncoder().encode(reply).byteLength > MAX_REQUEST_BYTES - 1024
+						? toFailure(new Error("The editor result exceeds the API response limit"))
+						: completion,
+			};
+		}
 
 		async function poll() {
 			try {
@@ -101,6 +127,7 @@ function Connection({
 						sessionId,
 						projectId,
 						completed,
+						running,
 					}),
 				});
 				const payload = pollResponse.parse(await response.json());
@@ -112,41 +139,49 @@ function Connection({
 					return;
 				}
 
-				setStatus("Tu IA puede editar este proyecto");
+				if (!running) setStatus(CONNECTED);
 				completed = undefined;
 				if (payload.delivery) {
 					const { commandId, command } = payload.delivery;
-					let completion: Completion;
-					try {
-						const result = executeEditingCommand({
-							editor,
-							projectId,
-							command,
-						});
-						completion = { status: "succeeded", result };
-						const reply = JSON.stringify({
-							action: "poll",
-							sessionId,
-							projectId,
-							completed: { commandId, completion },
-						});
-						if (
-							new TextEncoder().encode(reply).byteLength > MAX_REQUEST_BYTES
-						) {
-							throw new Error(
-								"The editor result exceeds the API response limit",
-							);
+					if (command.type === "transcribe" || command.type === "frames") {
+						running = commandId;
+						let timeout: ReturnType<typeof setTimeout> | undefined;
+						void Promise.race([
+							runAnalysis({
+								editor,
+								projectId,
+								command,
+								onStatus: (message) => {
+									if (!signal.aborted) setStatus(message);
+								},
+							}),
+							new Promise<never>((_, reject) => {
+								timeout = setTimeout(
+									() => reject(new Error("The analysis took too long")),
+									ANALYSIS_TIMEOUT_MS,
+								);
+							}),
+						])
+							.then(
+								(result) => finish(commandId, { status: "succeeded", result }),
+								(error) => finish(commandId, toFailure(error)),
+							)
+							.finally(() => {
+								clearTimeout(timeout);
+								running = undefined;
+							});
+					} else {
+						try {
+							const result = executeEditingCommand({
+								editor,
+								projectId,
+								command,
+							});
+							finish(commandId, { status: "succeeded", result });
+						} catch (error) {
+							finish(commandId, toFailure(error));
 						}
-					} catch (error) {
-						completion = {
-							status: "failed",
-							error:
-								error instanceof Error
-									? error.message.slice(0, 500)
-									: "Editing command failed",
-						};
 					}
-					completed = { commandId, completion };
 				}
 
 				ticker.after(completed ? 0 : 1000, poll);

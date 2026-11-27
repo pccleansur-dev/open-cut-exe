@@ -1,6 +1,7 @@
 import { InsertElementCommand } from "@/commands/timeline/element/insert-element";
 import type { EditorCore } from "@/core";
 import { effectsRegistry } from "@/effects";
+import { insertCaptionChunksAsTextTrack } from "@/subtitles/insert";
 import type { ParamDefinition } from "@/params";
 import { elementParamRegistry, getElementParams } from "@/params/registry";
 import { TEXT_TEMPLATES, buildTextTemplateElement } from "@/text/templates";
@@ -26,6 +27,7 @@ import type {
 	EditingOperation,
 	EditingResult,
 } from "./protocol";
+import { mergeRanges, type Range } from "./ranges";
 import { validateParams } from "./validate-params";
 
 function seconds(time: MediaTime) {
@@ -97,6 +99,85 @@ function findEffect(effectType: string) {
 		throw new Error("Unknown effect. Use catalog to list them.");
 	}
 	return effectsRegistry.get(effectType);
+}
+
+/**
+ * Quita tramos de tiempo en todas las pistas y corre lo que sigue hacia atrás, para que
+ * video, audio y textos sigan sincronizados.
+ */
+function cutRanges({
+	editor,
+	ranges,
+}: {
+	editor: EditorCore;
+	ranges: Range[];
+}): EditingResult {
+	const total = seconds(editor.timeline.getTotalDuration());
+	// Del último al primero: así los tiempos de los tramos que faltan no cambian.
+	const ordered = mergeRanges(ranges);
+	if (ordered[0].toSeconds > total + 0.1) {
+		throw new Error(`The timeline ends at ${total}s`);
+	}
+	const getTracks = () =>
+		getDisplayTracks({
+			tracks: editor.scenes.getActiveScene().tracks,
+		});
+	// Con el modo "ripple" del editor activo los huecos se cerrarían dos veces.
+	const wasRipple = editor.command.isRippleEnabled;
+	editor.command.isRippleEnabled = false;
+	try {
+		for (const range of ordered) {
+			const from = mediaTimeFromSeconds({ seconds: range.fromSeconds });
+			const to = mediaTimeFromSeconds({ seconds: range.toSeconds });
+			for (const at of [from, to]) {
+				const crossing = getTracks().flatMap((track) =>
+					track.elements
+						.filter(
+							(element) =>
+								element.startTime < at &&
+								element.startTime + element.duration > at,
+						)
+						.map((element) => ({ trackId: track.id, elementId: element.id })),
+				);
+				if (crossing.length > 0) {
+					editor.timeline.splitElements({ elements: crossing, splitTime: at });
+				}
+			}
+			const inside = getTracks().flatMap((track) =>
+				track.elements
+					.filter(
+						(element) =>
+							element.startTime >= from &&
+							element.startTime + element.duration <= to,
+					)
+					.map((element) => ({ trackId: track.id, elementId: element.id })),
+			);
+			if (inside.length > 0) {
+				editor.timeline.deleteElements({ elements: inside });
+			}
+			const updates = getTracks().flatMap((track) =>
+				[...track.elements]
+					.sort((a, b) => a.startTime - b.startTime)
+					.filter((element) => element.startTime >= to)
+					.map((element) => ({
+						trackId: track.id,
+						elementId: element.id,
+						patch: {
+							startTime: roundMediaTime({
+								time: element.startTime - (to - from),
+							}),
+						},
+					})),
+			);
+			editor.timeline.updateElements({ updates });
+		}
+	} finally {
+		editor.command.isRippleEnabled = wasRipple;
+	}
+	return {
+		removedRanges: ordered.length,
+		durationSeconds: seconds(editor.timeline.getTotalDuration()),
+	};
 }
 
 /** Aplica todo o nada: si una orden falla, se deshacen las anteriores. */
@@ -243,6 +324,27 @@ export function executeEditingCommand({
 				params: { ...element.params, ...params },
 			} as CreateTimelineElement,
 		});
+	}
+
+	if (command.type === "add_captions") {
+		const trackId = insertCaptionChunksAsTextTrack({
+			editor,
+			captions: command.captions.map((caption) => ({
+				text: caption.text,
+				startTime: caption.startSeconds,
+				duration: caption.durationSeconds,
+			})),
+		});
+		if (!trackId) throw new Error("Could not add captions");
+		return { trackId, count: command.captions.length };
+	}
+
+	if (command.type === "cut_ranges") {
+		return cutRanges({ editor, ranges: command.ranges });
+	}
+
+	if (command.type === "transcribe" || command.type === "frames") {
+		throw new Error("This command cannot run here");
 	}
 
 	if (command.type === "add_effect") {

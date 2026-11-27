@@ -76,7 +76,46 @@ const operations = [
 		elementId: id,
 		where: transitionEdge,
 	}),
+	z.strictObject({
+		type: z.literal("add_captions"),
+		...scene,
+		captions: z
+			.array(
+				z.strictObject({
+					text,
+					startSeconds: seconds,
+					durationSeconds: seconds.positive(),
+				}),
+			)
+			.min(1)
+			.max(500),
+	}),
+	z.strictObject({
+		type: z.literal("cut_ranges"),
+		...scene,
+		ranges: z
+			.array(z.strictObject({ fromSeconds: seconds, toSeconds: seconds }))
+			.min(1)
+			.max(200),
+	}),
 ] as const;
+
+// Órdenes que tardan (escuchar o mirar el video): no cambian nada y van solas.
+const analyses = [
+	z.strictObject({
+		type: z.literal("transcribe"),
+		...scene,
+		language: z.string().regex(/^[a-z]{2}$/).optional(),
+		model: z.enum(["tiny", "small"]).default("small"),
+	}),
+	z.strictObject({
+		type: z.literal("frames"),
+		...scene,
+		times: z.array(seconds).min(1).max(6),
+	}),
+] as const;
+const analysis = z.discriminatedUnion("type", [...analyses]);
+export type AnalysisCommand = z.infer<typeof analysis>;
 
 const operation = z.discriminatedUnion("type", [...operations]);
 export type EditingOperation = z.infer<typeof operation>;
@@ -89,6 +128,7 @@ export const editingCommand = z.discriminatedUnion("type", [
 		commands: z.array(operation).min(1).max(50),
 	}),
 	...operations,
+	...analyses,
 ]);
 
 export type EditingCommand = z.infer<typeof editingCommand>;
@@ -126,6 +166,7 @@ export const editingRequest = z.discriminatedUnion("action", [
 		sessionId,
 		projectId,
 		completed: z.strictObject({ commandId, completion }).optional(),
+		running: commandId.optional(),
 	}),
 	z.strictObject({ action: z.literal("disconnect"), sessionId, projectId }),
 ]);

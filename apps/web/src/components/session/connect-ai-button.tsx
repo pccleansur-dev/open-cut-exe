@@ -85,7 +85,7 @@ export function ConnectAiButton() {
 						<DialogTitle>Conectar mi IA</DialogTitle>
 						<DialogDescription>
 							Quien tenga tu token puede editar y borrar clips del proyecto que
-							tengas abierto.
+							tengas abierto, y pedir su transcripción y capturas del video.
 						</DialogDescription>
 					</DialogHeader>
 					<DialogBody>
