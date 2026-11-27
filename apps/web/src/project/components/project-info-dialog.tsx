@@ -53,7 +53,7 @@ export function ProjectInfoDialog({
 				<DialogBody className="flex flex-col">
 					<InfoRow label="Duration" value={durationFormatted} />
 					<InfoRow
-						label="Created"
+						label="Creado"
 						value={formatDate({ date: project.createdAt })}
 					/>
 					<InfoRow

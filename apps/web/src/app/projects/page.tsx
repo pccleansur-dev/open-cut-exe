@@ -522,7 +522,7 @@ function NewProjectButton() {
 
 	const handleCreateProject = async () => {
 		const projectId = await editor.project.createNewProject({
-			name: "New project",
+			name: "Proyecto nuevo",
 		});
 		router.push(`/editor/${projectId}`);
 	};
@@ -581,7 +581,7 @@ function NewProjectButton() {
 				className="flex px-5 md:px-6"
 				onClick={handleCreateProject}
 			>
-				<span className="text-sm font-medium hidden md:block">New project</span>
+				<span className="text-sm font-medium hidden md:block">Nuevo proyecto</span>
 				<span className="text-sm font-medium block md:hidden">New</span>
 			</Button>
 		</>
@@ -669,7 +669,7 @@ function ProjectItem({
 				</h3>
 				<div className="text-muted-foreground flex items-center gap-1.5 text-sm">
 					<HugeiconsIcon icon={Calendar04Icon} className="size-4" />
-					<span>Created {formatDate({ date: project.createdAt })}</span>
+					<span>Creado {formatDate({ date: project.createdAt })}</span>
 				</div>
 			</CardContent>
 		</Card>
@@ -1017,7 +1017,7 @@ function EmptyState() {
 	const handleCreateProject = async () => {
 		try {
 			const projectId = await editor.project.createNewProject({
-				name: "New project",
+				name: "Proyecto nuevo",
 			});
 			router.push(`/editor/${projectId}`);
 		} catch (error) {

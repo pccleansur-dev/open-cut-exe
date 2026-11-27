@@ -178,7 +178,7 @@ const textElementParams: ElementParamDefinition[] = [
 		key: "content",
 		label: "Texto",
 		type: "text",
-		default: "Default text",
+		default: "Tu texto",
 		keyframable: false,
 	},
 	{
