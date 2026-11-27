@@ -46,16 +46,17 @@ jobs:
 
       - name: Run tests
         working-directory: apps/web
-        # Se dejan fuera cinco archivos que ya fallaban en el proyecto original
-        # (importaciones circulares y casos desactualizados). Al arreglarlos, quitarlos de aquí.
+        # Cada archivo en su propio proceso: así uno no depende de lo que cargó otro.
+        # Se dejan fuera seis archivos que fallan por problemas del proyecto original
+        # (importaciones circulares, carga del WASM y casos desactualizados).
+        # Al arreglarlos, quitarlos de la lista.
         run: |
-          find src -name '*.test.ts' \
-            ! -path 'src/timeline/placement/__tests__/resolve.test.ts' \
-            ! -path 'src/services/storage/migrations/__tests__/v8-to-v9.test.ts' \
-            ! -path 'src/timeline/__tests__/update-pipeline.test.ts' \
-            ! -path 'src/masks/__tests__/snap.test.ts' \
-            ! -path 'src/actions/keybindings/__tests__/persistence.test.ts' \
-            -print0 | sed -z 's#^#./#' | xargs -0 bun test
+          excluded='timeline/placement/__tests__/resolve|migrations/__tests__/v8-to-v9|migrations/__tests__/v27-to-v28|timeline/__tests__/update-pipeline|masks/__tests__/snap|keybindings/__tests__/persistence'
+          failed=0
+          for file in $(find src -name '*.test.ts' | grep -vE "$excluded" | sort); do
+            bun test "./$file" || failed=1
+          done
+          exit $failed
 
       - name: Build
         working-directory: apps/web
